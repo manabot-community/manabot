@@ -185,6 +185,9 @@ pub enum SourceRelation {
     PowerEqualsChosenNumber,
     /// Toughness equal to the chosen number (CR 208.3).
     ToughnessEqualsChosenNumber,
+    /// Power equal to its own toughness, on an object with power and toughness
+    /// (CR 208.1); reads the candidate's layered values (CR 613.4).
+    PowerEqualsToughness,
     /// Any object but the asking source itself ("another", CR 109.1).
     /// Candidates without an object identity (printings) are never the
     /// source.
@@ -531,6 +534,8 @@ pub enum Value {
     ManaSpent,
     ChosenNumber,
     ChosenParity,
+    /// The candidate's own layered toughness (CR 208.1).
+    OwnToughness,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -600,6 +605,7 @@ relations! {
     PowerEqualsChosenNumber => (Power, Eq, ChosenNumber),
     ToughnessEqualsChosenNumber => (Toughness, Eq, ChosenNumber),
     PowerAtMostSource => (Power, Le, SourcePower),
+    PowerEqualsToughness => (Power, Eq, OwnToughness),
 }
 
 impl PredicateNode {
@@ -618,6 +624,7 @@ impl PredicateNode {
                     Fixed(_) => left,
                     SourcePower => left | D::SOURCE | D::SOURCE_POWER,
                     ManaSpent => left | D::SOURCE | D::MANA_SPENT,
+                    OwnToughness => left,
                     ChosenNumber | ChosenParity => left | D::SOURCE,
                 }
             }
@@ -1346,6 +1353,7 @@ impl PredicateNode {
                     Fixed(n) => Some(n),
                     SourcePower => source.and_then(|s| s.power),
                     ManaSpent => source.and_then(|s| s.mana_spent),
+                    OwnToughness => t.has_pt().then(|| t.pt().1),
                     ChosenNumber => {
                         let Some(ValueChoice::Number(number)) = source.and_then(|s| s.chosen)
                         else {

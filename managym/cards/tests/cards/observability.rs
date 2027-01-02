@@ -418,6 +418,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
         permanent(Modification::ExtraLoyaltyActivations(2)),
+        (
+            true,
+            Modification::LoyaltyActivationsPerTurn {
+                planeswalkers: Box::default(),
+                count: 2,
+            },
+        ),
         (true, Modification::ExtraBoastActivation),
         (true, Modification::SeesOpponentsHands),
         (true, Modification::LookAtOpponentFaceDownCreatures),
@@ -526,6 +533,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::CreatedThisWay => "ObjectSelector::CreatedThisWay",
         ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
+        ObjectSelector::LibraryBottom(_) => "ObjectSelector::LibraryBottom",
         ObjectSelector::LibraryTopOf { .. } => "ObjectSelector::LibraryTopOf",
         ObjectSelector::GraveyardTopMatching { .. } => "ObjectSelector::GraveyardTopMatching",
         ObjectSelector::LibraryExceptBottom => "ObjectSelector::LibraryExceptBottom",
@@ -599,6 +607,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::DrawnThisTurn,
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
+        ObjectSelector::LibraryBottom(Box::new(EffectValue::TriggeringAmount)),
         ObjectSelector::Paid(How::Sacrificed),
         ObjectSelector::PaidToward(managym::state::payment::Toward::Convoke),
         ObjectSelector::Matching {
@@ -641,6 +650,7 @@ fn except_token(except: &Except) -> &'static str {
         Except::Target => "Except::Target",
         Except::CreatedThisWay => "Except::CreatedThisWay",
         Except::Remembered => "Except::Remembered",
+        Except::Selected => "Except::Selected",
         Except::SelectedAndKin => "Except::SelectedAndKin",
         Except::Matching { .. } => "Except::Matching",
     }
@@ -790,6 +800,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         proliferated: _,
         flipped_coin: _,
         plays_outside_hand: _,
+        plays_from_exile: _,
         cards_left_graveyard: _,
         cards_put_into_exile: _,
         tokens_created: _,
@@ -851,6 +862,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.postcombat_mains", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
         ("history.plays_outside_hand", Seen::Via("player turn state")),
+        ("history.plays_from_exile", Seen::Via("player turn state")),
         ("history.cards_left_graveyard", Seen::Via("PlayerData.turn_history")),
         ("history.cards_put_into_exile", Seen::Via("PlayerData.turn_history")),
         (
@@ -1697,6 +1709,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ShuffleIntoLibrary {
             player: PlayerSelector::TargetClause(0),
             what: ObjectSelector::ClauseTarget(1),
+            into_owners_libraries: false,
         },
         Effect::ShuffleGraveyardIntoLibrary,
         Effect::OwnerPutsIntoLibrary {
@@ -1850,6 +1863,7 @@ fn effect_witnesses() -> Vec<Effect> {
             player: PlayerSelector::target(TargetSpec::opponent()),
             count: Some(4),
             filter: Default::default(),
+            draw_for_hand_exiled: true,
         },
         Effect::SearchAndExileNamed {
             player: PlayerSelector::TargetController,
@@ -1863,6 +1877,7 @@ fn effect_witnesses() -> Vec<Effect> {
             name: "Gray Ogre".into(),
             player: PlayerSelector::target(TargetSpec::opponent()),
             count: Some(4),
+            draw_for_hand_exiled: true,
         },
         Effect::OptionalManaPaymentX {
             min: 0,
@@ -1975,6 +1990,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesSaddled { .. } => "TriggerCondition::BecomesSaddled",
         TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
         TriggerCondition::Explores { .. } => "TriggerCondition::Explores",
+        TriggerCondition::ScryToBottom { .. } => "TriggerCondition::ScryToBottom",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -2339,6 +2355,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::This,
             revealed: Some(CardPredicate::land()),
         },
+        TriggerCondition::ScryToBottom { who: Actor::You },
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::UnlocksDoor {
             door: managym_state::permanent::RoomDoor::Left,

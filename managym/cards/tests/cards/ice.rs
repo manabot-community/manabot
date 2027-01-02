@@ -1252,3 +1252,8 @@ mod pyroblast {
 fn brushland_pings_only_for_colored_mana() {
     crate::support::cards::talisman_pings_only_for_colored_mana("Brushland", ["G", "W"]);
 }
+
+#[test]
+fn underground_river_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Underground River", ["U", "B"]);
+}

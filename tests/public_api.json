@@ -3356,6 +3356,9 @@
           "permanents_turned_face_up": {
             "kind": "attribute"
           },
+          "plays_from_exile": {
+            "kind": "attribute"
+          },
           "plays_outside_hand": {
             "kind": "attribute"
           },

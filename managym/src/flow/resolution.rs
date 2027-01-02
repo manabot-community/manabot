@@ -630,11 +630,17 @@ impl<'a> GameValueEnv<'a> {
                         let player = frame?.env.triggering_player?;
                         [PlayerId(0), PlayerId(1)].map(|seat| seat == player)
                     }
-                    Some(BoundController::TargetPlayer) => {
-                        // CR 608.2b: every still-legal target player of the clause.
+                    Some(BoundController::TargetPlayer | BoundController::TargetClause(_)) => {
+                        // CR 608.2b: only still-legal player targets of the named clause.
                         let frame = frame?;
+                        let active = frame.targets.active;
+                        let clause = if let Some(BoundController::TargetClause(index)) = bound {
+                            active.sibling(*index)?
+                        } else {
+                            active
+                        };
                         let mut seats = [false; 2];
-                        for slot in frame.active_targets() {
+                        for slot in frame.legal_slots(Some(clause)) {
                             if let Target::Player(seat) = slot.target {
                                 seats[seat.0] |= game.target_is_present(slot.target);
                             }
@@ -4624,10 +4630,22 @@ impl Game {
                 let host_missing =
                     attach_to.is_some() && attach_choice.is_none() && attached_to.is_none();
                 let mut counters = Counters::default();
+                let mut conditional = Vec::new();
                 for entry in with_counters {
-                    counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
+                    let count = self.effect_value(&entry.count, frame).max(0);
+                    match &entry.if_entering {
+                        None => {
+                            counters.change(entry.kind, count);
+                        }
+                        Some(predicate) if count > 0 => {
+                            conditional.push(((**predicate).clone(), entry.kind, count));
+                        }
+                        Some(_) => {}
+                    }
                 }
-                let entry_modifications = (!entry_modifications.is_empty()).then(|| {
+                let entry_modifications = (!entry_modifications.is_empty()
+                    || !conditional.is_empty())
+                .then(|| {
                     std::sync::Arc::new(super::proposed_event::EntryModifications {
                         modifications: entry_modifications
                             .iter()
@@ -4635,9 +4653,14 @@ impl Game {
                             .collect(),
                         source: source.and_then(|source| self.observed_source_definition(source)),
                         controller: frame.actor,
+                        conditional_counters: conditional,
                     })
                 });
                 let library_top_departure = what.is_library_top();
+                let cards_this_way = matches!(
+                    super::value::selector_base(what),
+                    ObjectSelector::CardsThisWay
+                );
                 let inspected_selection = frame.scope().selected_from.is_none()
                     && !(*to == ZoneType::Hand && *unrevealed)
                     && !(*to == ZoneType::Exile && *face_down)
@@ -4689,15 +4712,15 @@ impl Game {
                     {
                         continue;
                     }
-                    // A looked-at card leaving for a public zone leaves an
-                    // identified position; one taken into the hand unrevealed
-                    // keeps which looked-at card it was private.
-                    let inspected_library_departure = !library_top_departure
-                        && from == Some(ZoneType::Library)
-                        && inspected_selection;
+                    // CR 701.20a: preserve other known positions when the departing
+                    // card is identified. A private pick keeps its offset hidden.
                     let library_departure = if library_top_departure {
                         LibraryDeparture::Top
-                    } else if inspected_library_departure {
+                    } else if from == Some(ZoneType::Library)
+                        && (inspected_selection
+                            || (cards_this_way
+                                && self.was_revealed_in_library(self.state[object].owner, object)))
+                    {
                         LibraryDeparture::Inspected
                     } else {
                         LibraryDeparture::Unspecified
@@ -6184,6 +6207,25 @@ impl Game {
                         let owner = self.library_top_owner(what, frame).unwrap_or(frame.actor);
                         self.remember_library_objects(owner, top, Audience::Public);
                     }
+                    // Each player's top cards revealed together ("each player
+                    // reveals ... from the top of their library").
+                    (ObjectSelector::Union(members), _)
+                        if members.iter().all(|member| {
+                            matches!(
+                                member,
+                                ObjectSelector::LibraryTop(_) | ObjectSelector::LibraryTopOf { .. }
+                            )
+                        }) =>
+                    {
+                        for member in members {
+                            let top = self.select(member, frame);
+                            if !top.is_empty() {
+                                let owner =
+                                    self.library_top_owner(member, frame).unwrap_or(frame.actor);
+                                self.remember_library_objects(owner, &top, Audience::Public);
+                            }
+                        }
+                    }
                     (ObjectSelector::Selected, [object])
                         if frame.scope().selected_library_top
                             && self.state.zones.zone_of(*object) == Some(ZoneType::Library) =>
@@ -6652,7 +6694,11 @@ impl Game {
                 ));
                 None
             }
-            Effect::ShuffleIntoLibrary { player, what } => {
+            Effect::ShuffleIntoLibrary {
+                player,
+                what,
+                into_owners_libraries,
+            } => {
                 let players: Vec<PlayerId> = self.selected_players(player, frame).collect();
                 if players.is_empty() {
                     return None;
@@ -6675,6 +6721,18 @@ impl Game {
                     objects.extend(self.select(what, frame));
                 }
                 frame.actor = controller;
+                let players = if *into_owners_libraries {
+                    let active = self.active_player();
+                    let mut owners: Vec<PlayerId> = objects
+                        .iter()
+                        .filter_map(|&object| self.object_owner(object))
+                        .collect();
+                    owners.sort_by_key(|&owner| owner != active);
+                    owners.dedup();
+                    owners
+                } else {
+                    players
+                };
                 let events = objects.into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });
@@ -7548,6 +7606,7 @@ impl Game {
                 player,
                 count,
                 filter,
+                draw_for_hand_exiled,
             } => {
                 self.selected_player(player, frame)?;
                 let names = default_content_pack().name_candidates();
@@ -7558,6 +7617,7 @@ impl Game {
                     after: super::decision::AfterNaming::Exile {
                         player: player.clone(),
                         count: *count,
+                        draw_for_hand_exiled: *draw_for_hand_exiled,
                     },
                 })
             }
@@ -7565,6 +7625,7 @@ impl Game {
                 name,
                 player,
                 count,
+                draw_for_hand_exiled,
             } => {
                 let player = self.selected_player(player, frame)?;
                 self.search_and_exile_named(
@@ -7573,7 +7634,7 @@ impl Game {
                     Some(name.clone()),
                     *count,
                     count.is_none(),
-                    false,
+                    *draw_for_hand_exiled,
                 )
             }
             Effect::SearchAndExileNamed {
@@ -7946,7 +8007,7 @@ impl Game {
                     return None;
                 }
                 let player = frame.actor;
-                frame.complete_with_event(GameEvent::Scried { player });
+                frame.complete_with_event(GameEvent::Scried { player, bottom: 0 });
                 let remaining = self.library_top_objects(player, count as usize);
                 if remaining.is_empty() {
                     self.record_public_choice(
@@ -8718,6 +8779,11 @@ impl Game {
             ObjectSelector::CardsThisWay => {
                 self.card_this_way_matches(frame, object, predicate, asker)
             }
+            // CR 608.2h: an object that left the battlefield to pay a cost is
+            // read as it last existed there.
+            ObjectSelector::Paid(_) | ObjectSelector::PaidToward(_) | ObjectSelector::Departed => {
+                self.recorded_object_matches_predicate(object, predicate, asker)
+            }
             _ => self.object_matches_predicate(object, predicate, asker),
         }
     }
@@ -8998,6 +9064,13 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.actor, count)
             }
+            ObjectSelector::LibraryBottom(count) => {
+                let count = self.effect_value(count, frame).max(0) as usize;
+                self.library_from_top(frame.actor)
+                    .rev()
+                    .take(count)
+                    .collect()
+            }
             ObjectSelector::LibraryTopOf { player, count } => {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.selected_player(player, frame)
@@ -9108,12 +9181,17 @@ impl Game {
             .into_iter()
             .flatten()
             .filter_map(|slot| self.present_target_object(slot.target));
+        let selected = match except {
+            Some(Except::Selected) => frame.scope().selected.as_slice(),
+            _ => &[],
+        };
         let kin = match except {
             Some(Except::SelectedAndKin) => self.selected_and_kin(&frame.scope().selected),
             _ => Vec::new(),
         };
         one.into_iter()
             .chain(kin)
+            .chain(selected.iter().copied())
             .chain(source)
             .chain(targets)
             .chain(list.iter().copied())

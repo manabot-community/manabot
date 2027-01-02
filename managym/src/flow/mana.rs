@@ -1662,6 +1662,10 @@ struct SearchState<M = Mana, C = ManaChoices> {
     obligations: Vec<Obligation<C>>,
     /// Fixed-source budget until the first Spend, or zero after a spend starts.
     prefix: Option<usize>,
+    /// CR 601.2g-h: once a cost tap (waterbend/convoke) is taken, mana abilities
+    /// may no longer be activated, so a permanent tapped for cost is not also
+    /// sacrificed or tapped for mana.
+    mana_abilities_closed: bool,
 }
 
 type PaymentSearchState = SearchState;
@@ -1676,6 +1680,7 @@ impl PaymentSearchState {
             life: self.life,
             obligations: self.obligations.clone(),
             prefix: self.prefix,
+            mana_abilities_closed: self.mana_abilities_closed,
         }
     }
 }
@@ -1780,6 +1785,7 @@ impl SearchEquivalence {
             life: state.life,
             obligations,
             prefix: state.prefix,
+            mana_abilities_closed: state.mana_abilities_closed,
         }))
     }
 }
@@ -3158,6 +3164,7 @@ impl PaymentModel<'_> {
                             resources: state.resources.clone(),
                             obligations: state.obligations[1..].to_vec(),
                             prefix: state.prefix,
+                            mana_abilities_closed: state.mana_abilities_closed,
                         },
                         policy,
                         visited,
@@ -3253,6 +3260,7 @@ impl PaymentModel<'_> {
                                     obligations: state.obligations.clone(),
                                     life: state.life,
                                     prefix: Some(0),
+                                    mana_abilities_closed: state.mana_abilities_closed,
                                 };
                                 next.obligations[0] = Obligation::Pay {
                                     cost: remaining.clone(),
@@ -3298,7 +3306,7 @@ impl PaymentModel<'_> {
                         continue;
                     }
                     for (ability_index, ability) in source.abilities.iter().enumerate() {
-                        if !needs_mana {
+                        if !needs_mana || state.mana_abilities_closed {
                             break;
                         }
                         if self.uses(&state.resources, index, ability_index) == 0
@@ -3343,6 +3351,7 @@ impl PaymentModel<'_> {
                             life: state.life,
                             obligations,
                             prefix: None,
+                            mana_abilities_closed: state.mana_abilities_closed,
                         };
                         if ability.tap_source {
                             next.resources.untapped[index] = false;
@@ -3398,6 +3407,7 @@ impl PaymentModel<'_> {
                                 cost: pip.remaining(cost),
                                 taps: *taps,
                             };
+                            next.mana_abilities_closed = true;
                             next.prefix = next.prefix.map(|n| n - 1);
                             if let Some(mut path) = self.search_path(next, policy, visited) {
                                 let step = if pip
@@ -4123,6 +4133,7 @@ impl PaymentModel<'_> {
                     life: self.life,
                     obligations,
                     prefix: None,
+                    mana_abilities_closed: false,
                 },
                 policy,
                 &mut search,
@@ -4138,6 +4149,7 @@ impl PaymentModel<'_> {
                     life: self.life,
                     obligations: obligations.clone(),
                     prefix: Some(budget),
+                    mana_abilities_closed: false,
                 },
                 policy,
                 &mut search,
@@ -6900,6 +6912,8 @@ impl Game {
         let mut output_choice = false;
         let mut abilities = Vec::new();
         let mut fixed = Vec::new();
+        // Candidates change the pool and reserved tap, but share sources and policy.
+        let supply = OnceLock::new();
         for (source_index, source) in model.sources.iter().enumerate() {
             if !source.untapped {
                 continue;
@@ -6941,7 +6955,7 @@ impl Game {
                         model
                             .problem(&tapped, &obligations)
                             .reserving_tap(source.permanent)
-                            .is_feasible()
+                            .feasible_with_supply(&supply)
                     };
                     let ok = if let Some(cache) = fixed_cache.as_mut().filter(|_| is_fixed) {
                         if let Some(cached) = cache.get(source_index, ()) {
@@ -8061,7 +8075,11 @@ impl Game {
         // sources.
         let at_priority = self.pending_choice.is_none() && self.state.suspended_decision.is_none();
         let owes_no_sources = at_priority && cost.mana_value == 0 && ability.life_cost() == 0;
-        if !ability.announces_x() && !ability.waterbend && ability.costs.iter().all(held_by_model) {
+        if !ability.announces_x()
+            && !ability.waterbend
+            && !ability.tap_creatures_for_mana
+            && ability.costs.iter().all(held_by_model)
+        {
             // The offer already checked its tap, counters and crew.
             if owes_no_sources {
                 return true;
@@ -8099,6 +8117,7 @@ impl Game {
             (owes_no_sources
                 && !ability.announces_x()
                 && !ability.waterbend
+                && !ability.tap_creatures_for_mana
                 && x == 0
                 && !self.activation_priced_by_targets(player, &ability)
                 && ability
@@ -8166,6 +8185,7 @@ impl Game {
             let ability = ability.borrow();
             if ability.costs.is_empty()
                 && !ability.waterbend
+                && !ability.tap_creatures_for_mana
                 && self.current_hand_mana(player).is_none()
             {
                 if let Some(answer) = PaymentProblem::fixed_mana_payable(self, player, pool, cost) {

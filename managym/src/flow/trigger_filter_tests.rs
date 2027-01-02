@@ -988,7 +988,7 @@ fn coarse_filter_admits_trigger_occurrences() {
 
     for event in [
         E::LibrarySearched { player },
-        E::Scried { player },
+        E::Scried { player, bottom: 0 },
         E::Surveilled { player },
         E::Discovered { player, value: 3 },
         E::Connived { player },

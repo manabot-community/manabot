@@ -952,6 +952,7 @@ fn search_state(model: &PaymentModel, obligations: Vec<Obligation>) -> PaymentSe
         life: model.life,
         obligations,
         prefix: None,
+        mana_abilities_closed: false,
     }
 }
 
@@ -2086,6 +2087,7 @@ fn payment_bound_does_not_search_subsets_of_alternative_taps() {
             },
         ],
         prefix: None,
+        mana_abilities_closed: false,
     };
     assert!(model
         .search_path(state, SourcePolicy::All, &mut visited)
@@ -2918,6 +2920,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Tarnished Citadel",
             "The Great Henge",
             "Twitching Doll",
+            "Underground River",
         ]
     );
 }

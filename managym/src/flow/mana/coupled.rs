@@ -1930,6 +1930,7 @@ impl CoupledSearch<'_, '_> {
                     (profile.stateful_tap() || awaiting_return)
                         && (helped.permissions.help.convoke
                             || helped.permissions.help.improvise
+                            || helped.permissions.help.tap_creatures
                             || helped.permissions.waterbend > 0)
                         || helped.life.amount > 0 && life_mutates
                 }

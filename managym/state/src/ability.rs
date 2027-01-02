@@ -1405,6 +1405,9 @@ pub enum TriggerCondition {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revealed: Option<CardPredicate>,
     },
+    /// "Whenever you scry and put one or more cards on the bottom" (CR 701.22a):
+    /// a scry that bottomed at least one card; the amount is how many.
+    ScryToBottom { who: Actor },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -2835,6 +2838,8 @@ pub enum TurnCount {
     /// Lands played and spells cast from anywhere other than the player's
     /// hand (CR 305.1, 601.2a).
     PlaysOutsideHand,
+    /// Lands played and spells cast from exile (CR 305.1, 601.2a, 406.1).
+    PlaysFromExile,
     /// Cards that left the player's graveyard. Tokens and copies are not cards
     /// (CR 108.2b).
     CardsLeftGraveyard,
@@ -4626,6 +4631,12 @@ pub struct EntryCounters {
     pub kind: CounterKind,
     #[author(default = EffectValue::Fixed(1))]
     pub count: EffectValue,
+    /// CR 614.12: the counters apply only if the permanent, as it would exist
+    /// on the battlefield after copy effects and continuous effects, matches
+    /// ("If a creature enters this way, it enters with an additional +1/+1
+    /// counter").
+    #[author(default)]
+    pub if_entering: Option<Box<CardPredicate>>,
 }
 
 impl From<CounterKind> for EntryCounters {
@@ -4633,16 +4644,17 @@ impl From<CounterKind> for EntryCounters {
         Self {
             kind,
             count: EffectValue::Fixed(1),
+            if_entering: None,
         }
     }
 }
 
 impl serde::Serialize for EntryCounters {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.count == EffectValue::Fixed(1) {
-            self.kind.serialize(serializer)
-        } else {
-            (&self.kind, &self.count).serialize(serializer)
+        match &self.if_entering {
+            Some(predicate) => (&self.kind, &self.count, predicate).serialize(serializer),
+            None if self.count == EffectValue::Fixed(1) => self.kind.serialize(serializer),
+            None => (&self.kind, &self.count).serialize(serializer),
         }
     }
 }
@@ -4805,6 +4817,9 @@ pub enum ObjectSelector {
     /// Top N cards of the resolving player's library, top first, fixed when
     /// the instruction runs.
     LibraryTop(Box<EffectValue>),
+    /// Bottom N cards of the resolving player's library (CR 401.5), bottom
+    /// first, read when the instruction runs.
+    LibraryBottom(Box<EffectValue>),
     /// Top N cards of the one resolved player's library, top first: the
     /// resolving controller still chooses and looks ("look at the top nine
     /// cards of target opponent's library").
@@ -4963,6 +4978,10 @@ pub enum BoundController {
     /// evaluation (CR 608.2c): "each player ... equal to the number of
     /// nonbasic lands that player controls".
     AffectedPlayer,
+    /// The still-legal player targets of the separately declared (zero-based)
+    /// targeting clause (CR 115.3, 608.2b): "deals 1 damage to each
+    /// creature they control" after a later clause became active.
+    TargetClause(usize),
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -4991,6 +5010,9 @@ pub enum Except {
     CreatedThisWay,
     /// Permanents bound in `frame.remembered` during this resolution.
     Remembered,
+    /// Each selected permanent ("destroy all other permanents" after each
+    /// player chose lands to keep, CR 101.4).
+    Selected,
     /// Each selected permanent, and every permanent of its controller that
     /// shares a creature type with it (CR 205.3m): what "all other creatures
     /// ... that don't share a creature type with the chosen creature" keeps.
@@ -5144,6 +5166,7 @@ impl ObjectSelector {
         match self {
             Self::LibraryExceptBottom
             | Self::LibraryTop(_)
+            | Self::LibraryBottom(_)
             | Self::LibraryTopOf { .. }
             | Self::Zone(ZoneType::Library)
             | Self::ZoneOf {
@@ -5223,6 +5246,7 @@ impl ObjectSelector {
             | Self::Unselected
             | Self::DrawnThisTurn
             | Self::LibraryTop(_)
+            | Self::LibraryBottom(_)
             | Self::Paid(_)
             | Self::PaidToward(_)
             | Self::Zone(_)
@@ -6169,6 +6193,11 @@ pub enum Effect {
         count: Option<usize>,
         #[serde(default, skip_serializing_if = "crate::card::NameFilter::is_any")]
         filter: crate::card::NameFilter,
+        /// CR 121.1: after the shuffle, the searched player draws a card for
+        /// each card exiled from their hand this way (The Stone Brain).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// The named search continuation after choosing a name.
     ExileNamed {
@@ -6176,6 +6205,9 @@ pub enum Effect {
         player: PlayerSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// Search a player's graveyard, hand and library for all cards sharing
     /// the name of the selected object. A departed target uses its last
@@ -6953,6 +6985,12 @@ pub enum Effect {
     ShuffleIntoLibrary {
         player: PlayerSelector,
         what: ObjectSelector,
+        /// "Shuffle them into their owners' libraries": each owner of a
+        /// selected object shuffles, in APNAP order, and nobody does when
+        /// nothing is selected (CR 701.24c, 101.4).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        into_owners_libraries: bool,
     },
     /// "Remove [count] counters from [from]", or with `optional` "up to
     /// [count]". `count` is read once as the instruction begins. With
@@ -8052,7 +8090,11 @@ impl ObjectSelector {
             Some(Except::Triggering) => Needs::TRIGGERING,
             Some(Except::Matching { predicate, .. }) => Needs::predicate(predicate),
             Some(
-                Except::Moved | Except::Target | Except::CreatedThisWay | Except::SelectedAndKin,
+                Except::Moved
+                | Except::Target
+                | Except::CreatedThisWay
+                | Except::Selected
+                | Except::SelectedAndKin,
             ) => Needs::FRAME,
             Some(Except::Remembered) => Needs::REMEMBERED,
         };
@@ -8087,7 +8129,9 @@ impl ObjectSelector {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
                     Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
-                    Some(BoundController::TargetPlayer) => Needs::FRAME,
+                    Some(BoundController::TargetPlayer | BoundController::TargetClause(_)) => {
+                        Needs::FRAME
+                    }
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
                     }
@@ -8108,7 +8152,9 @@ impl ObjectSelector {
             Self::GraveyardTopMatching { owner, predicate } => Needs::FRAME
                 .union(owner.needs())
                 .union(Needs::predicate(predicate)),
-            Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
+            Self::LibraryTop(count) | Self::LibraryBottom(count) => {
+                Needs::FRAME.union(count.needs())
+            }
             Self::LibraryTopOf { player, count } => {
                 Needs::FRAME.union(player.needs()).union(count.needs())
             }
@@ -8166,7 +8212,7 @@ impl ObjectSelector {
             }
             Self::ZoneOf { player, .. } => player.context_reads(),
             Self::GraveyardTopMatching { owner, .. } => owner.context_reads(),
-            Self::LibraryTop(count) => count.context_reads(),
+            Self::LibraryTop(count) | Self::LibraryBottom(count) => count.context_reads(),
             Self::LibraryTopOf { player, count } => player.context_reads() | count.context_reads(),
             Self::Each(each) => {
                 let EachSelector {
@@ -8224,7 +8270,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 ContextMask::SOURCE_RECORDED_STATE
             }
-            Self::TargetPlayer | Self::AffectedPlayer => ContextMask::NONE,
+            Self::TargetPlayer | Self::AffectedPlayer | Self::TargetClause(_) => ContextMask::NONE,
             Self::TriggeringPlayer => ContextMask::TRIGGERING_EVENT_VALUE,
         }
     }
@@ -8236,7 +8282,7 @@ impl Except {
             Self::This => ContextMask::SOURCE_OBJECT,
             Self::Triggering => ContextMask::TRIGGERING_OBJECT,
             Self::Remembered => ContextMask::REMEMBERED,
-            Self::SelectedAndKin => ContextMask::SELECTED,
+            Self::Selected | Self::SelectedAndKin => ContextMask::SELECTED,
             Self::Moved | Self::Target | Self::CreatedThisWay | Self::Matching { .. } => {
                 ContextMask::NONE
             }
@@ -11491,6 +11537,7 @@ impl TriggerCondition {
             | Self::BecomesSaddled { .. }
             | Self::Enlists { .. }
             | Self::Explores { .. }
+            | Self::ScryToBottom { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }
@@ -11594,6 +11641,25 @@ impl TriggerCondition {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn entry_counters_serialize_their_entry_predicate() {
+        use super::{CardPredicate, EntryCounters};
+        use crate::permanent::CounterKind;
+        let plain = EntryCounters::from(CounterKind::PlusOnePlusOne);
+        let conditional = EntryCounters {
+            if_entering: Some(Box::new(CardPredicate::default())),
+            ..plain.clone()
+        };
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            serde_json::to_string(&CounterKind::PlusOnePlusOne).unwrap()
+        );
+        assert_ne!(
+            serde_json::to_string(&plain).unwrap(),
+            serde_json::to_string(&conditional).unwrap()
+        );
+    }
+
     use super::TriggerCondition;
 
     #[test]
@@ -11807,6 +11873,7 @@ mod tests {
             with_counters.push(EntryCounters {
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                if_entering: None,
             });
         }
         assert!(counters.context_reads().reads(ContextMask::SOURCE_POWER));
@@ -11852,11 +11919,13 @@ mod tests {
                 player: target.clone(),
                 count: None,
                 filter: Default::default(),
+                draw_for_hand_exiled: false,
             },
             Effect::ExileNamed {
                 name: "Gray Ogre".into(),
                 player: target.clone(),
                 count: None,
+                draw_for_hand_exiled: false,
             },
             Effect::ControlPlayer {
                 player: target.clone(),
