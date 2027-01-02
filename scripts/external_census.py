@@ -98,20 +98,23 @@ def name_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", name).casefold())
 
 
+def catalog_cards(root: Path) -> Iterator[dict]:
+    cards = root / CARD_ROOT
+    for card_set in card_sets(cards):
+        yield from json.loads((cards / "data" / f"{card_set}.json").read_text("utf-8"))
+
+
+def face_names(row: dict) -> Iterator[str]:
+    front = name_key(row["key"].partition(".")[2])
+    if front not in BASICS:
+        yield front
+    if back := row.get("back_face"):
+        yield name_key(back["name"])
+
+
 def catalog_faces(root: Path) -> dict[str, str]:
     """Map each normalized non-basic face name to its set-qualified catalog key."""
-    cards = root / CARD_ROOT
-    faces = {}
-    for card_set in card_sets(cards):
-        rows = json.loads((cards / "data" / f"{card_set}.json").read_text("utf-8"))
-        for row in rows:
-            key = row["key"]
-            front = name_key(key.partition(".")[2])
-            if front not in BASICS:
-                faces[front] = key
-            if back := row.get("back_face"):
-                faces[name_key(back["name"])] = key
-    return faces
+    return {name: row["key"] for row in catalog_cards(root) for name in face_names(row)}
 
 
 def git(path: Path, *args: str) -> str:
