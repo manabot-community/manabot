@@ -757,7 +757,7 @@ When adding or updating CR example tests:
 ### External-engine rules scenarios ledger
 
 The ledger maps whole-file catalog coverage from XMage and Forge — every XMage
-test file named for a catalog card, the six recent-set mechanic suites, and
+test file named for a catalog card, the pinned XMage mechanic suites, and
 every Forge rules or simulation test file naming a catalog card — plus selected
 rules scenarios from XMage, Forge and Phase to managym witnesses. The
 Comprehensive Rules and Oracle rulings decide the expected outcome. For example,
@@ -881,6 +881,7 @@ keys go to stderr. [Card-batch handoff checks](../docs/development.md#card-batch
 ```bash
 uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
 uv run --no-project python scripts/rulings_census.py --set <set> --dump-missing
+uv run --no-project python scripts/rulings_census.py --transfer --set <set>
 ```
 
 Review each stub against the ruling and the Comprehensive Rules. Replace the
@@ -946,6 +947,46 @@ JSONL or gzip and repeat `--set` to scope an audit to specific sets. A changed
 publication date or a `needs` card now in the catalog counts as stale. In-flight
 and partial sets stay unpinned until they close.
 
+#### Cross-card ruling transfer
+
+Use `--transfer` offline to find test cases for cards with zero or one
+Wizards ruling. The report pairs these targets with cards that share an
+engine primitive and have at least two rulings. Check each summary for
+relevance. For example, the Nine Lives ruling suggests testing whether
+Anti-Venom still gets counters when damage can't be prevented (CR 615.12).
+
+```bash
+uv run --no-project python scripts/rulings_census.py --transfer --primitive DamageTransform
+```
+
+```text
+DamageTransform::PreventWithSideEffect (5 cards: 3 sparse, 2 cousins)
+  targets:
+    dsk.the_mindskinner (1 ruling)
+    spm.anti_venom_horrifying_healer (none)
+    vow.magma_pummeler (1 ruling)
+  cousins:
+    m21.nine_lives (5 rulings)
+      - Nine Lives gets an incarnation counter even when it can't prevent the damage.
+      ...
+    thb.polukranos_unchained (10 rulings)
+      - Damage that can't be prevented is dealt to Polukranos while the same number of +1/+1 counters are removed, before lethal damage is checked.
+      ...
+```
+
+The report groups cards by `DamageTransform`, `ReplacementEffect`, then
+`StaticAbility`, smallest families first. `PreventWithSideEffect` groups
+`PreventAndAddCounters`, `PreventAndRemoveCounters` and `PreventAndMill`.
+`StaticAbility::Continuous/<Modification>` includes matching `ApplyContinuous`
+effects from spells and abilities.
+
+- `--set CODE` restricts targets, including reprints. Cousins and family sizes
+  still cover the full catalog. Repeat for multiple sets.
+- `--primitive PREFIX` filters family names. `--max-family N` changes the
+  default limit of 25 cards per family.
+- `--json` prints one object per family with `primitive`, `family_size`,
+  `targets` (card key to ruling count) and `cousins` (card key to summaries).
+
 ### Release-note mechanic rulings ledger
 
 Each covered set has one row per mechanic ruling or prose rules update in
@@ -998,12 +1039,20 @@ the Comprehensive Rules effective November 6, 2026.
 [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
 [Cranial Insertion](https://www.cranial-insertion.com/)
 
-The census uses card links in the prompt and quiz choices. All linked nonbasic
-cards must be catalogued, and at least one must belong to a closed set in
-`SETS` (`fdn`, `tla`, `fra`, `hob`). Selected `QUIZ_COLUMNS` waive the
-closed-set requirement and can include cardless questions. The two
-`FOUNDATIONS_COLUMNS` (4314 and 4318) qualify in full. Record any unbuilt
-card or mechanic the interaction requires, including cards named without links.
+The census reads card links in prompts and quiz choices, ignoring basic lands.
+It recognizes both faces, Adventure/Omen/Prepared insets, split halves and
+combined links such as `Bonecrusher Giant // Stomp`.
+
+- **Required questions** include all of Foundations columns 4314 and 4318.
+  Elsewhere, every linked card must be in the catalog and at least one must
+  belong to a closed set (`fdn`, `tla`, `fra`, `hob`). Selected `QUIZ_COLUMNS`
+  waive the closed-set requirement and can include cardless questions.
+- **Candidates** include all required questions and any other question with
+  a permalink and at least one nonbasic card link if the catalog contains all
+  linked nonbasic cards.
+
+Record any unbuilt card or mechanic an interaction requires, including cards
+named without links.
 
 Each row has a unique question permalink (`url`), publication `date`,
 one-line `summary`, and current CR subrule (`rule`). Sort by numeric rule,
@@ -1027,28 +1076,42 @@ the Bear Cub witness tests damage assignment under CR 510.1c, and its
 
 For `judge_qa.jsonl` edits, `scripts/verify_plan.py` runs the Rust guard and
 offline census without building the native extension. Local card-source checks
-are Rust-only. Before publishing a card batch, run `check` to see which rows
-are missing or stale. Use `mine` to print qualifying candidates as JSON lines.
+are Rust-only. Before publishing a card batch, run `check` (the default).
+It validates every recorded row, fails on missing required questions or stale
+entries, and reports how many candidates remain unmined.
 CI's Python Unit Tests run `check` on catalog, ledger, index, and census script
-changes. Update newly qualified questions and catalogued `needs` slugs in the
+changes. Update newly required questions and catalogued `needs` slugs in the
 same PR, with witnesses for `tested` rows.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(judge_qa_ledger)' --test-threads 2
 uv run --no-project python scripts/judge_qa_census.py check
-uv run --no-project python scripts/judge_qa_census.py mine | head -3
 ```
 
-A clean census prints output like:
+A clean census can still have unmined questions.
 
 ```text
 index: 236 columns (4307 questions) since 2021-01-01
-in-scope mined: 51 (tested 45, blocked 3, out-of-scope 3)
-overlays: superseded 1, disagreement 0, ignored divergences 0
+required: 70 (tested 66, blocked 1, out-of-scope 3)
+candidates: 977, rows 86 (891 unmined)
+overlays: superseded 1, disagreement 1, ignored divergences 0
 superseded: tested 1, blocked 0, out-of-scope 0
+disagreement: tested 1, blocked 0, out-of-scope 0
 missing ledger rows: 0
 stale ledger rows: 0
+```
+
+Use `mine` to print candidates as JSON lines. Add `--unmined` to skip recorded
+questions. Filter by first printing with `--set CODE` or by any face or inset
+with `--card NAME`. Each filter accepts repeated values.
+
+```bash
+uv run --no-project python scripts/judge_qa_census.py mine --unmined --card "The One Ring"
+```
+
+```json
+{"url": "https://www.cranial-insertion.com/article/4079#q18", "date": "2023-08-28", "title": "Back to School, 6th Edition", "cards": ["The One Ring", "Ragavan, Nimble Pilferer"], "cites": []}
 ```
 
 If `judge_qa_index.json` is missing or disagrees with the pinned archive counts

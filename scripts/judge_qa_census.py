@@ -1,4 +1,4 @@
-"""Audit the closed-catalog Cranial Insertion questions against the judge Q&A ledger."""
+"""Mine catalogued Cranial Insertion questions and audit the judge Q&A ledger."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import math
 import os
 from pathlib import Path
 import re
+import signal
 import sys
 from tempfile import NamedTemporaryFile
 import time
@@ -25,9 +26,9 @@ from urllib.request import Request, urlopen
 import zlib
 
 if __package__:
-    from .external_census import BASICS, catalog_faces, name_key
+    from .external_census import BASICS, catalog_cards, face_names, name_key
 else:
-    from external_census import BASICS, catalog_faces, name_key
+    from external_census import BASICS, catalog_cards, face_names, name_key
 
 SITE = "https://www.cranial-insertion.com"
 CR_EFFECTIVE_DATE = date(2026, 11, 6)
@@ -153,6 +154,10 @@ class Question:
     anchor: str | None
     cards: tuple[str, ...]
     cites: tuple[str, ...]
+
+    @property
+    def names(self) -> set[str]:
+        return {name_key(card) for card in self.cards} - BASIC_NAMES
 
     @property
     def url(self) -> str:
@@ -411,14 +416,50 @@ def load_index() -> tuple[list[Column], list[Question], set[str]]:
     return columns, scanned, set(rules)
 
 
-def in_scope(question: Question, faces: dict[str, str]) -> bool:
-    if question.column.id in FOUNDATIONS_COLUMNS:
-        return True
-    names = {name_key(card) for card in question.cards} - BASIC_NAMES
-    return names <= faces.keys() and (
-        question.column.id in QUIZ_COLUMNS
-        or any(faces[name].partition(".")[0] in SETS for name in names)
-    )
+def catalog_names(root: Path) -> dict[str, str]:
+    """Extend XMage's face names with the archive's inset and combined links."""
+    names = {}
+    for row in catalog_cards(root):
+        front, key = row["name"], row["key"]
+        for face in face_names(row):
+            names[face] = key
+        if (printed := name_key(front)) not in BASIC_NAMES:
+            names[printed] = key
+        if back := row.get("back_face"):
+            names[name_key(f"{front} // {back['name']}")] = key
+        if inset := row.get("inset"):
+            if "Split" in inset:
+                for half in inset["Split"].values():
+                    names[name_key(half["name"])] = key
+            else:
+                (spell,) = inset.values()
+                names[name_key(spell["name"])] = key
+                names[name_key(f"{front} // {spell['name']}")] = key
+    return names
+
+
+def classify(
+    scanned: list[Question], catalog: dict[str, str]
+) -> tuple[dict[str, Question], set[str]]:
+    """Index candidates by permalink and mark the subset that needs ledger rows."""
+    candidates = {}
+    required = set()
+    for question in scanned:
+        column = question.column.id
+        names = question.names
+        foundations = column in FOUNDATIONS_COLUMNS
+        if not foundations and any(name not in catalog for name in names):
+            continue
+        if (
+            foundations
+            or column in QUIZ_COLUMNS
+            or any(catalog[name].partition(".")[0] in SETS for name in names)
+        ):
+            required.add(question.url)
+        elif not question.anchor or not names:
+            continue
+        candidates[question.url] = question
+    return candidates, required
 
 
 def ignored_witnesses(rows: list[dict]) -> dict[str, str]:
@@ -449,25 +490,33 @@ def ignored_witnesses(rows: list[dict]) -> dict[str, str]:
     return reasons
 
 
-def check(
-    columns: list[Column],
-    scanned: list[Question],
-    candidates: dict[str, Question],
-    faces: dict[str, str],
-    current_rules: set[str],
-) -> bool:
+def ledger() -> dict[str, dict]:
     rows: dict[str, dict] = {}
-    stale = []
-    anchors = {question.url for question in scanned if question.anchor}
     for number, line in enumerate(LEDGER.read_text(encoding="utf-8").splitlines(), 1):
         try:
             row = json.loads(line)
             url = row["url"]
         except (ValueError, KeyError, TypeError) as error:
-            raise ValueError(f"{LEDGER}:{number}: unreadable ledger row: {error!r}") from error
+            raise ValueError(
+                f"{LEDGER}:{number}: unreadable ledger row: {error!r}"
+            ) from error
         if url in rows:
             raise ValueError(f"{LEDGER}:{number}: duplicate ledger URL {url}")
         rows[url] = row
+    return rows
+
+
+def check(
+    columns: list[Column],
+    scanned: list[Question],
+    catalog: dict[str, str],
+    current_rules: set[str],
+) -> bool:
+    candidates, required = classify(scanned, catalog)
+    rows = ledger()
+    stale = []
+    anchors = {question.url for question in scanned if question.anchor}
+    for url, row in rows.items():
         if url not in anchors:
             stale.append(f"{url}: no such question anchor in the archive window")
         elif url not in candidates:
@@ -483,10 +532,10 @@ def check(
         stale.extend(
             f"{url}: needs {slug}, now a catalog card"
             for slug in row.get("needs", ())
-            if name_key(slug) in faces
+            if name_key(slug) in catalog
         )
 
-    missing = candidates.keys() - rows.keys()
+    missing = required - rows.keys()
     covered = [row for url, row in rows.items() if url in candidates]
 
     def by_status(counts: Counter[str]) -> str:
@@ -495,10 +544,12 @@ def check(
             f"out-of-scope {counts['out-of-scope']}"
         )
 
-    statuses = Counter(row["status"] for row in covered)
+    statuses = Counter(rows[url]["status"] for url in required & rows.keys())
     ignored = ignored_witnesses(covered)
     print(f"index: {len(columns)} columns ({len(scanned)} questions) since {SINCE}")
-    print(f"in-scope mined: {len(candidates)} ({by_status(statuses)})")
+    print(f"required: {len(required)} ({by_status(statuses)})")
+    unmined = len(candidates) - len(covered)
+    print(f"candidates: {len(candidates)}, rows {len(covered)} ({unmined} unmined)")
     overlays = {
         key: Counter(row["status"] for row in covered if key in row)
         for key in ("superseded", "disagreement")
@@ -522,15 +573,60 @@ def check(
     return not missing and not stale
 
 
+def mine(
+    scanned: list[Question], catalog: dict[str, str], args: argparse.Namespace
+) -> None:
+    candidates, _ = classify(scanned, catalog)
+    mined = ledger() if args.unmined else {}
+    cards = set()
+    for name in args.card:
+        if not (key := catalog.get(name_key(name))):
+            raise ValueError(f"no built card named: {name}")
+        cards.add(key)
+    prefixes = tuple(f"{code}." for code in args.set)
+    for prefix in prefixes:
+        if not any(key.startswith(prefix) for key in catalog.values()):
+            raise ValueError(f"no built card first printed in: {prefix[:-1]}")
+    for url, question in candidates.items():
+        if url in mined:
+            continue
+        if cards or prefixes:
+            linked = {catalog.get(name, name) for name in question.names}
+            if cards and cards.isdisjoint(linked):
+                continue
+            if prefixes and not any(key.startswith(prefixes) for key in linked):
+                continue
+        row = {
+            "url": url,
+            "date": question.column.date,
+            "title": question.column.title,
+            "cards": question.cards,
+            "cites": question.cites,
+        }
+        print(json.dumps(row, ensure_ascii=False))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command")
     downloader = commands.add_parser("fetch")
     downloader.add_argument("--delay", type=float, default=1.5)
     downloader.add_argument("--cache-dir", type=Path)
     downloader.add_argument("--timeout", type=float, default=60)
     downloader.add_argument("--retries", type=int, default=3)
-    commands.add_parser("mine")
+    mining = commands.add_parser("mine")
+    mining.add_argument("--unmined", action="store_true")
+    mining.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        type=str.lower,
+        metavar="CODE",
+        help="set of a linked card's first printing",
+    )
+    mining.add_argument(
+        "--card", action="append", default=[], metavar="NAME", help="linked card name"
+    )
     commands.add_parser("check")
     args = parser.parse_args()
     try:
@@ -549,26 +645,13 @@ def main() -> int:
             )
             return 0
         columns, scanned, current_rules = load_index()
-        faces = catalog_faces(ROOT)
-        candidates = {
-            question.url: question for question in scanned if in_scope(question, faces)
-        }
+        catalog = catalog_names(ROOT)
         if args.command == "mine":
-            for question in candidates.values():
-                print(
-                    json.dumps(
-                        {
-                            "url": question.url,
-                            "date": question.column.date,
-                            "title": question.column.title,
-                            "cards": question.cards,
-                            "cites": question.cites,
-                        },
-                        ensure_ascii=False,
-                    )
-                )
+            # Exit quietly when a reader such as `head` closes the pipe.
+            signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+            mine(scanned, catalog, args)
             return 0
-        return 0 if check(columns, scanned, candidates, faces, current_rules) else 1
+        return int(not check(columns, scanned, catalog, current_rules))
     except (OSError, ValueError, KeyError) as error:
         print(error, file=sys.stderr)
         return 1

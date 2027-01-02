@@ -7932,6 +7932,55 @@ fn new_way_forward_prevents_a_departed_source() {
     assert_eq!(s.life(1), 19);
 }
 
+fn prevent_first_attacker(s: &mut Scenario, attackers: &[PermanentId]) {
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with_group(s, attackers);
+    s.pass_priority();
+    let source = card_of(s, attackers[0]);
+    new_way_forward_against(s, source);
+}
+
+/// CR 704.3: both losses are checked after the whole trigger resolves.
+#[test]
+fn new_way_forward_draws_the_game_when_lethal_damage_also_decks_the_caster() {
+    use managym::flow::game::{GameOutcome, GameProcedure};
+
+    let mut s = five_color_setup(&["New Way Forward", "Rune-Scarred Demon"]);
+    s.game_mut().scenario_set_life(PlayerId(1), 5);
+    let demon = s.force_permanent_on_battlefield(1, "Rune-Scarred Demon");
+    prevent_first_attacker(&mut s, &[demon]);
+    shorten_library(&mut s, 0, 3);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+
+    s.assert_life(0, 20);
+    s.assert_life(1, -1);
+    assert_eq!(hand(&s, 0).len(), 3);
+    assert!(matches!(
+        s.game().state.procedure,
+        GameProcedure::Finished(GameOutcome::Losses { losses })
+            if losses[0].deck_empty && losses[1].life_total
+    ));
+    assert_eq!(s.game().winner_index(), None);
+}
+
+/// CR 704.3: lethal damage from another attacker ends the game before
+/// the prevention trigger can go on the stack.
+#[test]
+fn new_way_forward_cannot_retaliate_after_lethal_combat_damage() {
+    let mut s = five_color_setup(&["New Way Forward", "Tolarian Terror"]);
+    for player in [PlayerId(0), PlayerId(1)] {
+        s.game_mut().scenario_set_life(player, 5);
+    }
+    let attackers = [0, 1].map(|_| s.force_permanent_on_battlefield(1, "Tolarian Terror"));
+    prevent_first_attacker(&mut s, &attackers);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+
+    s.assert_winner(1);
+    s.assert_life(0, 0);
+    s.assert_life(1, 5);
+    assert!(hand(&s, 0).is_empty());
+}
+
 /// The shield is used up by the first damage: double strike's second hit
 /// lands.
 #[test]

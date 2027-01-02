@@ -3093,6 +3093,68 @@ fn dress_down_stops_entry_triggers_but_allows_later_keyword_grants() {
     }
 }
 
+fn flash_dress_down_in_response(s: &mut Scenario) {
+    s.pass_priority();
+    s.set_player_mana_pool(1, "1U");
+    let dress = force_new_card_in_hand(s, 1, "Dress Down");
+    cast_card(s, dress);
+    crate::support::play::settle(s);
+    assert_eq!(zone_of(s, dress), Some(ZoneType::Battlefield));
+}
+
+/// CR 614.12 checks the entrant's abilities after applying Dress Down.
+#[test]
+fn dress_down_leaves_walking_ballista_without_its_entry_counter() {
+    use crate::support::play::{cast, choose_mode};
+
+    let mut s = five_color_setup(&["Walking Ballista", "Dress Down"]);
+    s.set_player_mana_pool(0, "2");
+    let ballista = cast(&mut s, "Walking Ballista");
+    choose_mode(&mut s, 1);
+    flash_dress_down_in_response(&mut s);
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn dress_down_stops_murktide_regents_delve_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{counters, permanent_named, top_spell},
+        play::{cast, select_card},
+    };
+    use managym::state::{
+        payment::{How, Toward},
+        player::ManaPayment,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Murktide Regent",
+        "Lightning Bolt",
+        "Divination",
+        "Dress Down",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3UU");
+    let fodder = ["Lightning Bolt", "Divination"].map(|name| plant_in_graveyard(&mut s, 0, name));
+    cast(&mut s, "Murktide Regent");
+    for card in fodder {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            select_card(&mut s, card);
+        }
+    }
+    assert_eq!(
+        top_spell(&s)
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .count(),
+        2
+    );
+    flash_dress_down_in_response(&mut s);
+    let regent = permanent_named(&s, "Murktide Regent");
+    assert_eq!(counters(&s, regent), 0);
+    assert_eq!(s.game().characteristics(regent).pt(), (3, 3));
+}
+
 /// Dress Down only stops creatures' entry triggers and abilities; Tibalt,
 /// Cosmic Impostor is a planeswalker, so its entry-time emblem (CR 614.12,
 /// not a triggered ability) is still created and keeps its exiled cards playable.

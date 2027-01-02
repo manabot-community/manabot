@@ -1862,27 +1862,40 @@ fn the_one_ring_burdens_accumulate_cards_and_life_loss() {
     assert_eq!(s.life(0), life - 2);
 }
 
+fn attack_into_ring_protection(attacker: &str) -> crate::support::game::Scenario {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&[ONE_RING, attacker]);
+    cast(&mut s, ONE_RING);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let creature = s.force_permanent_on_battlefield(1, attacker);
+    clear_summoning_sickness(&mut s, creature);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, creature);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s
+}
+
 /// The One Ring ruling 2023-06-16: protection from everything prevents damage
 /// to you, but damage that can't be prevented (Questing Beast) still reduces
 /// your life total.
 #[test]
 fn the_one_ring_does_not_stop_unpreventable_damage() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        play::{attack_with, cast, settle, spend_colorless},
-    };
-    use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["The One Ring", "Questing Beast"]);
-    cast(&mut s, "The One Ring");
-    spend_colorless(&mut s);
-    settle(&mut s);
-    s.advance_to_active_step(1, StepKind::Main);
-    let beast = s.force_permanent_on_battlefield(1, "Questing Beast");
-    clear_summoning_sickness(&mut s, beast);
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    attack_with(&mut s, beast);
-    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    let s = attack_into_ring_protection("Questing Beast");
     s.assert_life(0, 16);
+}
+
+#[test]
+fn the_one_ring_prevents_ragavans_combat_damage_trigger() {
+    let s = attack_into_ring_protection("Ragavan, Nimble Pilferer");
+    s.assert_life(0, 20);
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
 }
 
 /// The One Ring: with its ability on the stack, the Ring leaving the

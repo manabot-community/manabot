@@ -3065,6 +3065,23 @@ fn magma_pummeler_prevents_all_damage_and_deals_the_counters_it_lost() {
     assert_eq!(s.life(1), 18, "it deals 2, not 3");
 }
 
+#[test]
+fn magma_pummeler_blocks_five_damage_but_returns_only_three() {
+    let mut s = response_priority_setup(&["Magma Pummeler", "Tolarian Terror"]);
+    let terror = s.force_permanent_on_battlefield(0, "Tolarian Terror");
+    let blocker = pummeler(&mut s, 1, 3);
+    let card = card_of(&s, blocker);
+    attack(&mut s, &[terror]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+    s.assert_life(1, 20);
+}
+
 /// The reflexive trigger belongs to the prevented creature's controller,
 /// read as its counters come off, even after the 0/0 dies (CR 603.12).
 #[test]
