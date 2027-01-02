@@ -634,6 +634,38 @@ fn tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing() {
         .has(Keyword::Flying));
 }
 
+/// Tishana's Tidebinder countering a dies trigger: the source is already in the
+/// graveyard, so the ability is countered and no permanent loses abilities
+/// (CR 400.7).
+#[test]
+fn tishanas_tidebinder_counters_a_dies_trigger_of_a_departed_source() {
+    use crate::support::play::{resolve_top, spend_colorless};
+    let mut s = five_color_setup(&[
+        "Tishana's Tidebinder",
+        "Enduring Curiosity",
+        "Lightning Bolt",
+    ]);
+    let curiosity = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
+    crate::support::play::bolt(&mut s, curiosity);
+    assert!(s
+        .battlefield_permanents_named(0, "Enduring Curiosity")
+        .is_empty());
+    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast(&mut s, "Tishana's Tidebinder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(trigger));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Enduring Curiosity")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Tishana's Tidebinder")
+            .len(),
+        1
+    );
+}
+
 /// Tishana's Tidebinder targets "up to one" ability: declining the target
 /// counters nothing and the would-be source keeps its abilities and trigger.
 #[test]
