@@ -849,11 +849,7 @@
     "types": ["Instant"],
     "additional_costs": [{"AnyNumber": {"cost": "ExileFromHand", "colors_any": ["Red"]}}],
     "spell_effects": [
-      {
-        "effect": "Move",
-        "what": {"LibraryTop": "X"},
-        "to": "Exile"
-      },
+      {"effect": "Move", "what": {"LibraryTop": "X"}, "to": "Exile"},
       {
         "effect": "GrantPlay",
         "what": "Moved",

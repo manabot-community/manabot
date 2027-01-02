@@ -6123,9 +6123,7 @@ impl Game {
                 let origin = frame
                     .source_ref()
                     .map(|source| self.state.source_base(source).0);
-                let group = terms
-                    .plays_per_group()
-                    .map(|plays| self.state.cast_permissions.new_group(plays));
+                let mut group = None;
                 let reads_source = terms
                     .condition
                     .as_ref()
@@ -6147,6 +6145,11 @@ impl Game {
                             && zone != Some(ZoneType::Exile))
                     {
                         continue;
+                    }
+                    if group.is_none() {
+                        group = terms
+                            .plays_per_group()
+                            .map(|plays| self.state.cast_permissions_mut().new_group(plays));
                     }
                     let grant = PlayGrant {
                         origin,

@@ -3045,6 +3045,7 @@ fn march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed() {
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
     resolve_reckless_joy(&mut s, 0, &[]);
     s.assert_zone_size(0, ZoneType::Exile, 0);
+    assert!(s.game().state.cast_permissions.is_empty());
     let mut s = five_color_setup(&[MARCH_OF_RECKLESS_JOY]);
     let march = crate::support::game::force_new_card_in_hand(&mut s, 0, MARCH_OF_RECKLESS_JOY);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
