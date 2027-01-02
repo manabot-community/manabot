@@ -1,5 +1,5 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
-mod coupled_boards;
+pub(crate) mod coupled_boards;
 
 use crate::state::ability::DamageKind;
 use crate::state::ability::TriggerCondition;

@@ -1,6 +1,6 @@
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TriggerSubject;
-mod manual_payment;
+pub(crate) mod manual_payment;
 
 use super::{
     tap_obligations, ChosenObjects, ManaActivation, ManaActivationKind, ManaSource,
