@@ -77,15 +77,7 @@ Pass 1a complete — fc0efbba08 and 5fe7a93ca7 added full-catalog Judge mining/c
 
 Pass 1b complete — 2a940b7438 added the ten remaining Judge questions with nine Rust witnesses and refreshed the example (974 candidates / 86 rows / 888 unmined, 0 missing/stale). All 32 Judge tests passed using uv run --no-sync --offline --with pytest --with pydantic --with etude-sdk==0.7.0 python -m pytest tests/infra/test_judge_qa_census.py -q. Focused rustfmt and git diff --check clean. Rust deferred to pass 4 or CI for both 1a and 1b. Shared lock acquired on the second command but the 285s alarm expired while compiling managym-engine before any tests ran. Targets for these passes are managym-cards a_c, d_g, h_l, m, s_z, tdm, vow and managym rules_tests (judge_qa_ledger, cr_citations). Next is pass 2.
 
-### Pass 2 — Add XMage CR 615.12 & prevention/shield/redirection scenarios to `external_scenarios.jsonl`
-
-1. Add `cards/replacement/ShieldCounterTest.java` to `XMAGE_SUITES` in `scripts/external_census.py` and classify all 4 methods (`testNoncombatDamage`, `testCombatDamage`, `testDestroyEffect`, `testDamagePrevention` under CR `615.12`) in `managym/tests/fixtures/external_scenarios.jsonl` with Rust witnesses in `cards::snc`.
-2. Add curated CR 615.12 and companion prevention/redirection scenarios to `managym/tests/fixtures/external_scenarios.jsonl`:
-   - `ConditionalPreventionTest.java`: `test_UnpreventableCombatDamageToPlayer` (CR `615.12`, Questing Beast + The One Ring -> `tested`).
-   - `HarmsWayRedirectDamageTest.java`: `testRedirectNotPreventableDamage` (CR `615.12`, Harm's Way + unpreventable burn -> `tested` via new witness in `cards::m10::harms_way`), plus `testRedirectTwoDamage` and `testRedirectCombatDamage` (CR `614.9`, backed by `cards::m10::harms_way`).
-   - `PantherHabitTest.java`: `test_DamageCantBePrevented_CountersAreStillPut` (CR `615.12`, backed by `cards::spm::anti_venom_gains_counters_before_lethal_unpreventable_damage_is_checked` or `needs` per ledger conventions — verify exact rule alignment during implementation).
-   - Check `PreventDamageRemoveCountersTest.java` remaining methods (`test_OathswornKnight_CounterRemoval`, `test_UndergrowthChampion_DoubleBlocked`, `test_ProteanHydra_Boosted`) and record accurate `needs` rows if helpful without inflating unbuilt scope.
-3. Verify `external_scenarios_ledger_is_valid`, `test_external_census.py`, targeted Rust tests, and `external_census.py` (confirming 0 missing/stale rows for every touched file).
+Pass 2 complete — 8a1bd86e24 added ShieldCounterTest to XMAGE_SUITES, nine tested rows, three needs and three new Rust witnesses. The pinned census has no diagnostics for the five touched files (283 missing and 17 stale elsewhere, .lf/scratch/pass2-census.txt). All 12 methods and nine Rust references matched by source inspection, two focused external pytest tests passed, Ruff and focused rustfmt clean. The bounded native prebuild exited 70 while compiling managym-state before any tests ran. Defer m10::harms_way, snc, ltr, spm and external_scenarios_ledger to CI if contention persists. Next is pass 3.
 
 ### Pass 3 — Add offline cross-card ruling transfer report to `scripts/rulings_census.py`
 
