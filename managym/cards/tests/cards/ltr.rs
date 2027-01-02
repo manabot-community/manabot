@@ -2546,3 +2546,39 @@ fn gandalf_doubles_a_single_trigger_for_two_artifact_tokens_entering() {
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2);
 }
+
+/// Boromir only counters spells cast without mana: a paid Lightning Bolt
+/// resolves, and sacrificing Boromir makes your other creatures indestructible.
+#[test]
+fn boromir_leaves_paid_spells_alone_and_sacrifices_for_indestructible() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{activate_first, cast_card, settle, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&[
+        "Boromir, Warden of the Tower",
+        "Craw Wurm",
+        "Lightning Bolt",
+    ]);
+    let boromir = s.force_permanent_on_battlefield(0, "Boromir, Warden of the Tower");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.pass_priority();
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 17);
+    activate_first(&mut s, boromir);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Boromir, Warden of the Tower")
+        .is_empty());
+    assert!(s
+        .game()
+        .characteristics(wurm)
+        .keywords
+        .has(Keyword::Indestructible));
+}

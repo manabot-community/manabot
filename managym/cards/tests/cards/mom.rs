@@ -2961,3 +2961,48 @@ fn wrenns_resolve_exiles_two_and_lets_you_play_them() {
         managym::agent::action::Action::PlayLand { object, .. } if *object == land
     )));
 }
+
+/// Halo Forager's optional {X} payment casts a matching-cost instant from a
+/// graveyard for free, exiling it afterwards.
+#[test]
+fn halo_forager_casts_an_instant_from_a_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::zone_of,
+        play::{cast_owned, pass_until, pay_or_decline, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Halo Forager", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let bolt = move_card(&mut s, bolt, ZoneType::Graveyard);
+    cast_owned(&mut s, "Halo Forager");
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose_mode(&mut s, 1);
+    crate::support::play::pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(
+        s.choose_target(Target::GraveyardCard(crate::support::inspect::now(
+            &s, bolt
+        )))
+    );
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::SelectCard { .. })
+    });
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, bolt)),
+        Some(ZoneType::Exile)
+    );
+    assert_ne!(
+        zone_of(&s, crate::support::inspect::now(&s, bolt)),
+        Some(ZoneType::Graveyard)
+    );
+}

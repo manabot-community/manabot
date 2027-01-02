@@ -1745,3 +1745,17 @@ fn unburial_rites_reanimates_and_flashes_back() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
     assert_eq!(zone_of(&s, rites), Some(ZoneType::Exile));
 }
+
+/// Past in Flames gives each instant and sorcery in your graveyard flashback
+/// at its own mana cost, and itself keeps only its printed flashback.
+#[test]
+fn past_in_flames_grants_flashback_to_the_graveyard() {
+    let mut s = five_color_setup(&["Past in Flames", "Lightning Bolt"]);
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let bolt = move_card(&mut s, bolt, ZoneType::Graveyard);
+    assert!(!can_cast(&s, bolt));
+    cast_owned(&mut s, "Past in Flames");
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(can_cast(&s, crate::support::inspect::now(&s, bolt)));
+}

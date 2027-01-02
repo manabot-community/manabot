@@ -381,6 +381,43 @@
     "text_box": "At the beginning of your end step, if you control a creature, look at the top seven cards of your library. Then you may sacrifice a creature. If you do, you may put a creature card with mana value X or less from among those cards onto the battlefield, where X is 1 plus the sacrificed creature's mana value. Put the rest on the bottom of your library in a random order."
   },
   {
+    "key": "mh3.boggart_trawler",
+    "scryfall_id": "d0d484a6-5610-4f1d-95ec-eda273c255e4",
+    "name": "Boggart Trawler",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "ZoneOf",
+                "player": {"Target": {"players": "AnyPlayer"}},
+                "zone": "Graveyard"
+              },
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile target player's graveyard.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Boggart Bog",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{B}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {B}."
+    }
+  },
+  {
     "key": "mh3.bountiful_landscape",
     "scryfall_id": "b277752b-430a-4f09-8a98-b72f813dd52e",
     "name": "Bountiful Landscape",
@@ -800,6 +837,112 @@
       }
     },
     "text_box": "Bestow—{R}, Collect evidence 6. (To pay this bestow cost, pay {R} and exile cards with total mana value 6 or greater from your graveyard.)\nFlying, haste\nEnchanted creature gets +2/+2 and has flying and haste.\nYou may cast this card from your graveyard using its bestow ability."
+  },
+  {
+    "key": "mh3.devourer_of_destiny",
+    "scryfall_id": "560debcd-feb4-4534-991e-a7aa1cca2409",
+    "name": "Devourer of Destiny",
+    "mana_cost": "{5}{C}{C}",
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "colors_any": ["White", "Blue", "Black", "Red", "Green"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+        "program": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 4},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"},
+              {"effect": "Move", "what": "Unselected", "to": "Exile"}
+            ],
+            "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of your first upkeep, look at the top four cards of your library. You may put one of those cards back on top of your library. Exile the rest.\nWhen you cast this spell, exile target permanent that's one or more colors."
+  },
+  {
+    "key": "mh3.disciple_of_freyalise",
+    "scryfall_id": "a8e9ea5a-5e10-4b77-baef-0352ff035483",
+    "name": "Disciple of Freyalise",
+    "mana_cost": "{3}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {"effect": "Remember", "what": "Moved"},
+                {
+                  "effect": "GainLife",
+                  "amount": {"value": "Property", "of": "Remembered", "property": "Power"}
+                },
+                {
+                  "effect": "DrawCards",
+                  "count": {"value": "Property", "of": "Remembered", "property": "Power"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may sacrifice another creature. If you do, you gain X life and draw X cards, where X is that creature's power.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Garden of Freyalise",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{G}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {G}."
+    }
   },
   {
     "key": "mh3.disruptor_flute",
@@ -2161,6 +2304,34 @@
     "text_box": "Whenever this creature deals combat damage to a player or planeswalker, draw a card.\nDiscard a card: Put a +1/+1 counter on this creature.\nExile three cards from your graveyard: This creature gains flying until end of turn."
   },
   {
+    "key": "mh3.razorgrass_ambush",
+    "scryfall_id": "57065dca-f90e-4184-bbc4-95d726a4160b",
+    "name": "Razorgrass Ambush",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "in_combat": true,
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Razorgrass Ambush deals 3 damage to target attacking or blocking creature.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Razorgrass Field",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{W}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {W}."
+    }
+  },
+  {
     "key": "mh3.reckless_pyrosurfer",
     "scryfall_id": "2d1bb8ac-7125-4537-b2da-e23a8c28df79",
     "name": "Reckless Pyrosurfer",
@@ -3262,6 +3433,46 @@
       }
     ],
     "text_box": "Pay 1 life, Sacrifice another creature: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "mh3.waterlogged_teachings",
+    "scryfall_id": "060f9675-4921-4cbb-bae2-54c85c679fd4",
+    "name": "Waterlogged Teachings",
+    "mana_cost": "{3}{U/B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"any_of": [{"card_type": "Instant"}, {"keyword": "flash"}]},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for an instant card or a card with flash, reveal it, put it into your hand, then shuffle.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Inundated Archive",
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [{"effect": "AddMana", "mana": "{U}"}],
+                [{"effect": "AddMana", "mana": "{B}"}]
+              ]
+            }
+          ]
+        }
+      ],
+      "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+      "text_box": "This land enters tapped.\n{T}: Add {U} or {B}."
+    }
   },
   {
     "key": "mh3.wight_of_the_reliquary",

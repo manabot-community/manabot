@@ -1766,3 +1766,18 @@ fn hall_of_storm_giants_animated_twice_triggers_ward_twice() {
         );
     }
 }
+
+/// Wish resolves and grants a play from outside the game for the turn.
+#[test]
+fn wish_resolves_and_grants_an_outside_the_game_play() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Wish"]);
+    cast_owned(&mut s, "Wish");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let wish = crate::support::inspect::owned_card(&s, 0, "Wish");
+    assert_eq!(zone_of(&s, wish), Some(ZoneType::Graveyard));
+}

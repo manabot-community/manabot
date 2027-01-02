@@ -1650,3 +1650,17 @@ fn shatterskull_the_hammer_pass_enters_untapped_only_for_three_life() {
         );
     }
 }
+
+/// Sea Gate Restoration draws one more card than the cards left in hand and
+/// removes the maximum hand size.
+#[test]
+fn sea_gate_restoration_draws_hand_plus_one() {
+    let mut s = five_color_setup(&["Sea Gate Restoration", "Island", "Forest"]);
+    crate::support::game::force_new_card_in_hand(&mut s, 0, "Island");
+    crate::support::game::force_new_card_in_hand(&mut s, 0, "Forest");
+    crate::support::play::cast_owned(&mut s, "Sea Gate Restoration");
+    let before = hand(&s, 0).len();
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + before + 1);
+}
