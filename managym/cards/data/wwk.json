@@ -63,6 +63,33 @@
     "text_box": "Equipped creature has deathtouch and lifelink. (Any amount of damage it deals to a creature is enough to destroy it. Damage dealt by this creature also causes you to gain that much life.)\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "wwk.bojuka_bog",
+    "scryfall_id": "529c38b3-7397-4dac-9859-acd9cd451c32",
+    "name": "Bojuka Bog",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "ZoneOf",
+                "player": {"Target": {"players": "AnyPlayer"}},
+                "zone": "Graveyard"
+              },
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}."
+  },
+  {
     "key": "wwk.celestial_colonnade",
     "scryfall_id": "f6929259-2903-4f6f-9b06-42048fd55c6a",
     "name": "Celestial Colonnade",

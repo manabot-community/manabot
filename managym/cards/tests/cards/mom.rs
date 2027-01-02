@@ -2962,3 +2962,54 @@ fn wrenns_resolve_grants_two_plays_through_next_turn() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 }
+
+#[test]
+fn volcanic_spite_draws_only_after_bottoming_a_card_if_the_target_is_legal() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, planeswalker_with_loyalty, set_counters},
+        inspect::{counters_of, hand, library, library_top, now, offered_targets, zone_of},
+        play::{bolt, cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Volcanic Spite",
+        "Gray Ogre",
+        "Liliana of the Veil",
+        "Invasion of Gobakhan",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let walker = planeswalker_with_loyalty(&mut s, "Liliana of the Veil", 5);
+    let battle = s.force_permanent_on_battlefield(0, "Invasion of Gobakhan");
+    set_counters(&mut s, battle, CounterKind::Defense, 5);
+    let forest = move_to_hand(&mut s, "Forest");
+    cast(&mut s, "Volcanic Spite");
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 3);
+    for id in [ogre, walker, battle] {
+        assert!(targets.contains(&Target::Permanent(id)));
+    }
+
+    let mut fizzled = s.clone();
+    assert!(fizzled.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut fizzled);
+    bolt(&mut fizzled, ogre);
+    resolve_top(&mut fizzled);
+    assert_eq!(hand(&fizzled, 0), [forest]);
+    assert!(fizzled.game().state.suspended_decision.is_none());
+
+    assert!(s.choose_target(Target::Permanent(battle)));
+    spend_colorless(&mut s);
+    let draw = library_top(&s, 0);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, battle, CounterKind::Defense), 2);
+    let mut declined = s.clone();
+    settle(&mut declined);
+    assert_eq!(hand(&declined, 0), [forest]);
+    assert_eq!(library_top(&declined, 0), draw);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(library(&s, 0)[0], now(&s, forest));
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Hand));
+}

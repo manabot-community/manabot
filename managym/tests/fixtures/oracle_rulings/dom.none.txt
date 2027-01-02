@@ -2,3 +2,4 @@ dom.adamant_will
 dom.danitha_capashen_paragon
 dom.run_amok
 dom.yargle_glutton_of_urborg
+dom.cast_down

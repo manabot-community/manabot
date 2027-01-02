@@ -837,3 +837,30 @@ fn chained_to_the_rocks_leaving_before_its_trigger_resolves_exiles_nothing() {
     let _ = aura;
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
+
+#[test]
+fn anger_of_the_gods_exiles_damaged_creatures_even_if_they_die_later() {
+    use crate::support::{inspect::permanent, play::bolt};
+
+    let mut s = five_color_setup(&[
+        "Anger of the Gods",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let dead = card_of(&s, ogre);
+    let survivor = card_of(&s, wurm);
+    cast(&mut s, "Anger of the Gods");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
+    assert_eq!(permanent(&s, wurm).damage, 3);
+    bolt(&mut s, wurm);
+    assert_eq!(zone_of(&s, survivor), Some(ZoneType::Exile));
+
+    let fresh = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let untouched = card_of(&s, fresh);
+    bolt(&mut s, fresh);
+    assert_eq!(zone_of(&s, untouched), Some(ZoneType::Graveyard));
+}

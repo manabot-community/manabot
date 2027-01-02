@@ -1383,3 +1383,20 @@ fn mox_amber_reads_legendary_planeswalkers_and_needs_a_legend() {
         &Mana::parse("U")
     );
 }
+
+#[test]
+fn cast_down_destroys_only_nonlegendary_creatures() {
+    use crate::support::inspect::card_of;
+
+    let mut s = five_color_setup(&["Cast Down", MULDROTHA, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, MULDROTHA);
+    s.force_permanent_on_battlefield(1, "Island");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let spell = move_to_hand(&mut s, "Cast Down");
+    cast_card(&mut s, spell);
+    assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

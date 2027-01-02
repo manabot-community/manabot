@@ -1553,3 +1553,38 @@ fn explore_on_another_players_turn_draws_but_allows_no_extra_land() {
     let second = force_new_card_in_hand(&mut s, 0, "Forest");
     assert!(!can_play_land(&s, second));
 }
+
+#[test]
+fn bojuka_bog_enters_tapped_and_exiles_the_target_players_whole_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::tapped,
+        play::{cast, play_land},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Bojuka Bog", "Typhoid Rats"]);
+    let own = plant_in_graveyard(&mut s, 0, "Forest");
+    let theirs = plant_in_graveyard(&mut s, 1, "Mountain");
+    let bog = play_land(&mut s, "Bojuka Bog");
+    assert!(tapped(&s, bog));
+    let mut self_target = s.clone();
+    assert!(self_target.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut self_target);
+    assert_eq!(zone_of(&self_target, own), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&self_target, theirs), Some(ZoneType::Graveyard));
+
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let later = plant_in_graveyard(&mut s, 1, "Typhoid Rats");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, own), Some(ZoneType::Graveyard));
+    for card in [theirs, later] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let rats = cast(&mut s, "Typhoid Rats");
+    settle(&mut s);
+    assert!(tapped(&s, bog));
+    assert_eq!(zone_of(&s, rats), Some(ZoneType::Battlefield));
+}

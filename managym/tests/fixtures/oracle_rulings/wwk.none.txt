@@ -3,3 +3,4 @@ wwk.dragonmaster_outcast
 wwk.pulse_tracker
 wwk.arbor_elf
 wwk.dispel
+wwk.bojuka_bog
