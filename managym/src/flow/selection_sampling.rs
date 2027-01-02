@@ -227,15 +227,12 @@ impl HiddenSlots {
         }
         // A pending pile choice or remembered pile names the exiled cards
         // by object, so it follows them to their resampled identities.
-        let rebinding = Rebinding::exchange(exchange.iter().copied());
-        if let Some(mut caller) = game.state.cast_caller_mut().take() {
-            game.rebind_suspended_selection(&mut caller, &rebinding);
-            *game.state.cast_caller_mut() = Some(caller);
+        if exchange.is_empty()
+            || (game.state.cast_caller.is_none() && game.state.suspended_decision.is_none())
+        {
+            return;
         }
-        if let Some(mut suspended) = game.state.suspended_decision_mut().take() {
-            game.rebind_suspended_selection(&mut suspended, &rebinding);
-            *game.state.suspended_decision_mut() = Some(suspended);
-        }
+        game.rebind_pending_selections(&Rebinding::exchange(exchange.into_iter()));
     }
 }
 
@@ -1208,17 +1205,21 @@ impl Game {
                 .map(|binding| &mut binding.object),
             &rebinding.objects,
         );
-        if let Some(mut caller) = self.state.cast_caller_mut().take() {
-            self.rebind_suspended_selection(&mut caller, &rebinding);
-            *self.state.cast_caller_mut() = Some(caller);
-        }
-        if let Some(mut suspended) = self.state.suspended_decision_mut().take() {
-            self.rebind_suspended_selection(&mut suspended, &rebinding);
-            *self.state.suspended_decision_mut() = Some(suspended);
-        }
+        self.rebind_pending_selections(&rebinding);
         self.repin_library_inspections(commitments.viewer);
         self.view_for_seat(commitments.viewer)
             .library_knowledge_holds()
+    }
+
+    fn rebind_pending_selections(&mut self, rebinding: &Rebinding<'_>) {
+        if let Some(mut caller) = self.state.cast_caller_mut().take() {
+            self.rebind_suspended_selection(&mut caller, rebinding);
+            *self.state.cast_caller_mut() = Some(caller);
+        }
+        if let Some(mut suspended) = self.state.suspended_decision_mut().take() {
+            self.rebind_suspended_selection(&mut suspended, rebinding);
+            *self.state.suspended_decision_mut() = Some(suspended);
+        }
     }
 
     fn rebind_suspended_selection(
