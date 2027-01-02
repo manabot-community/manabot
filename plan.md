@@ -5,6 +5,8 @@ Base commit audited: `d6939112e` (`origin/main`). All 22 Oracle IDs are currentl
 
 ## Review targets
 
+**Progress (pass 24):** target 7 mh2 ruling 97e2df5967d7 -> tested (committed). Still open in 7: bok Disrupting Shoal witnesses (f471aa625b44, 69f4791f0515, XMage X/Fire//Ice), avr Cloudshift (1ba5661908d9, 272bb829edb2), csp Commandeer (861301887f8a, 4058cb7c110f), eld Irencrag castOnStack, chk Desperate Ritual splice, Obsidian Charmaw + Reflecting Pool witness; then 8.
+
 **Progress (pass 23):** targets 1-6 done (6: `CastPermissions::retain_grants`, rows.rs group_limit/one_of validation, public_api recorded). Remaining: 7 (ruling/XMage witnesses), 8 (handoff gates).
 
 **Progress (pass 21):** target 4 done (8fd4dabf0: per-player binding in ApplyContinuous, PlayerHas static rejection; eld 43/43). Remaining: 5, 6, 7, 8.
