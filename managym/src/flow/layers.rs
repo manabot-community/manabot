@@ -2697,8 +2697,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
             ObjectSelector::Each(each)
                 if each.max_toughness.is_none()
                     && each.min_power.is_none()
-                    && !each.same_name_as_target
-                    && each.could_produce.is_none() =>
+                    && !each.same_name_as_target =>
             {
                 let crate::state::ability::EachSelector {
                     clause,
@@ -5431,6 +5430,22 @@ enum DerivedStatus<'a> {
 }
 
 impl DerivedStatus<'_> {
+    /// CR 106.7. A source that asks what other permanents could produce is
+    /// resolved on the completed board. The asked predicate never itself asks
+    /// (no card does), which keeps that resolution finite.
+    fn could_produce(&self, color: Color) -> bool {
+        let Self::Live { game, id, view, .. } = self else {
+            return false;
+        };
+        let mut types = crate::state::mana::ManaTypeSet::EMPTY;
+        let mut indirect = false;
+        game.collect_view_mana_types(*id, view, &mut types, &mut |_, _| indirect = true);
+        if indirect {
+            types = game.permanent_producible_mana_types_on(&game.layer_board(), [*id]);
+        }
+        types.contains(color as usize)
+    }
+
     fn copiable_supertypes(&self) -> SupertypeMask {
         match self {
             Self::Entering { entry, .. } => entry.record.supertypes.mask(),
@@ -5711,6 +5726,7 @@ impl PredicateTarget for CharacteristicView<'_> {
             Symbol::ManaSymbol(c) => self
                 .mana_cost()
                 .is_some_and(|cost| cost.symbols_of(&[c].into()) > 0),
+            Symbol::CouldProduce(c) => self.derived.could_produce(c),
         }
     }
     fn status(&self, flag: FastFlag, source: Option<&PredicateSource<'_>>) -> bool {

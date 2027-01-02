@@ -555,6 +555,8 @@ pub enum Symbol {
     Play(PlayKeyword),
     Cast(PlayKeyword),
     ManaSymbol(Color),
+    /// CR 106.7: a permanent could produce this type of mana.
+    CouldProduce(Color),
     Name(NameId),
     Keyword(Keyword),
     Supertype(Supertype),
@@ -652,6 +654,8 @@ impl PredicateNode {
             Has(Symbol::Counter(_) | Symbol::Counters(_)) => D::COUNTERS,
             Has(Symbol::CounterPut(_)) => D::SOURCE | D::COUNTERS_PUT,
             Has(Symbol::Designation(_) | Symbol::Play(_) | Symbol::Cast(_)) => D::OTHER,
+            // Basic land types grant their mana abilities (CR 305.6).
+            Has(Symbol::CouldProduce(_)) => D::ABILITIES | D::TYPES | D::SUBTYPES,
             Has(Symbol::ManaSymbol(_)) | Self::Cost(_) => D::MANA_COST,
         }
     }
@@ -734,6 +738,7 @@ impl From<WirePredicate> for CardPredicate {
                 w.play_keyword.map(Symbol::Play),
                 w.cast_with.map(Symbol::Cast),
                 w.has_mana_symbol.map(Symbol::ManaSymbol),
+                w.could_produce.map(Symbol::CouldProduce),
             ]
             .into_iter()
             .flatten()
@@ -841,6 +846,7 @@ impl CardPredicate {
                     Has(Symbol::Play(k)) => w.play_keyword = Some(k),
                     Has(Symbol::Cast(k)) => w.cast_with = Some(k),
                     Has(Symbol::ManaSymbol(c)) => w.has_mana_symbol = Some(c),
+                    Has(Symbol::CouldProduce(c)) => w.could_produce = Some(c),
                     PredicateNode::Cost(ref cost) => w.mana_cost = Some(cost.clone()),
                     _ => w.source_relation = node.source_relation(),
                 }
@@ -1245,6 +1251,8 @@ impl PredicateTarget for PrintedTarget<'_> {
             Symbol::ManaSymbol(c) => self
                 .mana_cost()
                 .is_some_and(|cost| cost.symbols_of(&[c].into()) > 0),
+            // Only battlefield permanents have mana abilities to consult (CR 106.7).
+            Symbol::CouldProduce(_) => false,
         }
     }
     fn status(&self, flag: FastFlag, _: Option<&PredicateSource<'_>>) -> bool {

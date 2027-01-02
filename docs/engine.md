@@ -2195,7 +2195,8 @@ cannot match that restriction.
 
 [Obsidian Charmaw](../managym/cards/data/mh2.json) counts opposing lands
 that could produce colorless mana. Its cost reduction uses this `Each` selector
-inside `EffectValue::Objects`.
+inside `EffectValue::Objects`; `could_produce` is a predicate field (CR 106.7), so
+[Break the Ice](../managym/cards/data/mh2.json) can also write it inside `any_of`.
 
 ```json
 {
@@ -2203,9 +2204,9 @@ inside `EffectValue::Objects`.
   "clause": {
     "zones": ["Battlefield"],
     "whose": {"controlled_by": "Opponent"},
-    "card_type": "Land"
-  },
-  "could_produce": "Colorless"
+    "card_type": "Land",
+    "could_produce": "Colorless"
+  }
 }
 ```
 

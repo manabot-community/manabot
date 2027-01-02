@@ -113,6 +113,10 @@ pub struct CardPredicate {
     /// Has a mana-cost symbol of this color, including hybrid and Phyrexian.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_mana_symbol: Option<Color>,
+    /// CR 106.7: a battlefield permanent that could produce this type of
+    /// mana, ignoring whether its costs can be paid now. `Generic` is not a type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub could_produce: Option<Color>,
     /// The mana cost contains X, regardless of its announced value.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_x_in_mana_cost: bool,

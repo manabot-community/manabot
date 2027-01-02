@@ -231,6 +231,48 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature or discard a card.\nDestroy target creature or planeswalker."
   },
   {
+    "key": "mh2.break_the_ice",
+    "scryfall_id": "01ca9568-06b6-4c57-b1f6-8a74ec2a2b91",
+    "name": "Break the Ice",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "alternative_costs": [{"Overload": "{4}{B}{B}"}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"supertype": "snow"}, {"could_produce": "Colorless"}],
+          "card_type": "Land"
+        }
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Break the Ice",
+        "mana_cost": "{B}{B}",
+        "types": ["Sorcery"],
+        "alternative_costs": [{"Overload": "{4}{B}{B}"}],
+        "spell_effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "any_of": [{"supertype": "snow"}, {"could_produce": "Colorless"}],
+                "card_type": "Land"
+              }
+            }
+          }
+        ],
+        "text_box": "Destroy target land that is snow or could produce {C}.\nOverload {4}{B}{B} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Destroy target land that is snow or could produce {C}.\nOverload {4}{B}{B} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "mh2.breyas_apprentice",
     "scryfall_id": "62a7da2c-3156-403b-8722-d1fa5eb5192e",
     "name": "Breya's Apprentice",
@@ -1336,9 +1378,9 @@
                   "clause": {
                     "zones": ["Battlefield"],
                     "whose": {"controlled_by": "Opponent"},
+                    "could_produce": "Colorless",
                     "card_type": "Land"
-                  },
-                  "could_produce": "Colorless"
+                  }
                 }
               }
             }

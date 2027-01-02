@@ -2339,6 +2339,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         min_colors,
         mana_cost,
         has_mana_symbol,
+        could_produce,
         has_x_in_mana_cost,
         has_adventure,
         no_abilities,
@@ -2627,6 +2628,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
             "with one or more {} mana symbols in its mana cost",
             color_word(*color)
         ));
+    }
+    if let Some(color) = could_produce {
+        terms.push(format!("that could produce {{{}}}", color.symbol()));
     }
     terms.extend(suffixes);
     if let Some(n) = max_mana_value {
@@ -3277,11 +3281,7 @@ fn describe_selector(
                 max_toughness,
                 min_power,
                 same_name_as_target,
-                could_produce,
             } = &**selected;
-            let produces = could_produce.map_or_else(String::new, |color| {
-                format!(" that could produce {{{}}}", color.symbol())
-            });
             let power = min_power.as_ref().map_or_else(String::new, |value| {
                 format!(
                     " with power {} or greater",
@@ -3326,7 +3326,6 @@ fn describe_selector(
             for branch in clause.branches() {
                 for zone in ObjectClause::BATCH_ZONES {
                     if !branch.branch_admits_zone(zone)
-                        || (could_produce.is_some() && zone != ZoneType::Battlefield)
                         || (controller.is_some()
                             && !matches!(zone, ZoneType::Battlefield | ZoneType::Stack))
                     {
@@ -3346,7 +3345,7 @@ fn describe_selector(
                         );
                         let whose = whose_description(branch.whose, true);
                         choices.push(format!(
-                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{same_name}{produces}"
+                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{same_name}"
                         ));
                         continue;
                     }

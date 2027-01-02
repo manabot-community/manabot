@@ -263,8 +263,8 @@ fn validate_rules(root: &impl Walk) -> Result<(), String> {
                     .then_some("player counter costs require You and a counter kind")
             } else if let Some(window) = node.downcast_ref::<CastWindow>() {
                 (!window.cost.supported_in_cast_window()).then_some("unsupported CastWindow cost")
-            } else if let Some(ObjectSelector::Each(each)) = node.downcast_ref::<ObjectSelector>() {
-                (each.could_produce == Some(crate::mana::Color::Generic))
+            } else if let Some(predicate) = node.downcast_ref::<crate::predicate::CardPredicate>() {
+                (predicate.wire().could_produce == Some(crate::mana::Color::Generic))
                     .then_some("could_produce requires a mana type (CR 106.1b)")
             } else if let Some(mana) = node.downcast_ref::<Mana>() {
                 mana.classes

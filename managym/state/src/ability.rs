@@ -4938,9 +4938,6 @@ pub struct EachSelector {
     /// (face-down, CR 708.2) matches nothing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub same_name_as_target: bool,
-    /// CR 106.7, evaluated on the permanent's current abilities.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub could_produce: Option<Color>,
 }
 
 impl EachSelector {
@@ -4954,7 +4951,6 @@ impl EachSelector {
             max_toughness: None,
             min_power: None,
             same_name_as_target: false,
-            could_produce: None,
         }
     }
 }
@@ -5118,7 +5114,6 @@ impl ObjectSelector {
                     max_toughness: None,
                     min_power: None,
                     same_name_as_target: false,
-                    could_produce: None,
                 } if except.as_ref() == expected => Some(clause),
                 _ => None,
             },
@@ -8151,7 +8146,6 @@ impl ObjectSelector {
                     max_toughness,
                     min_power,
                     same_name_as_target,
-                    could_produce: _,
                 } = &**each;
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
@@ -8258,7 +8252,6 @@ impl ObjectSelector {
                     max_toughness,
                     min_power,
                     same_name_as_target: _,
-                    could_produce: _,
                 } = &**each;
                 controller.map_or(ContextMask::NONE, |controller| controller.context_reads())
                     | except

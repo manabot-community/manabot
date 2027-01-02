@@ -4437,55 +4437,73 @@ impl Game {
         while next < sources.len() && types != ManaTypeSet::ANY {
             let id = sources[next];
             next += 1;
-            let permanent = self.live_permanent(id);
-            let view = board.view(id);
-            for ability in &view.mana_abilities {
-                types.insert(mana_types_of(&ability.mana));
-            }
-            if view.activated_abilities.is_empty() {
-                continue;
-            }
-            let mut source = Frame::new(permanent.controller, Vec::new());
-            source.bind_source(Some(permanent.object), Some(permanent.object));
-            for ability in &view.activated_abilities {
-                if ability.zone != ActivationZone::Battlefield {
-                    continue;
-                }
-                source.env_mut().x = i32::from(ability.mana_cost.x > 0);
-                let mut resolve_types = |of: &ManaTypeSource| {
-                    let ManaTypeSource::CouldProduce(predicate) = of else {
-                        return self.mana_types(of, &source);
-                    };
+            self.collect_view_mana_types(
+                id,
+                board.view(id),
+                &mut types,
+                &mut |source, predicate| {
                     // Queue indirect sources instead of recursing into the same cycle.
                     for (other, _) in board.matching_permanents(
                         self,
                         source.actor,
                         predicate,
-                        Asker::Frame(&source),
+                        Asker::Frame(source),
                     ) {
                         if !sources.contains(&other) {
                             sources.push(other);
                         }
                     }
-                    ManaTypeSet::EMPTY
+                },
+            );
+        }
+        types
+    }
+
+    /// CR 106.7: the types one permanent's abilities could add. Indirect
+    /// "could produce" sources go to `indirect`, which decides whether to follow them.
+    pub(super) fn collect_view_mana_types(
+        &self,
+        id: PermanentId,
+        view: &Characteristics,
+        types: &mut ManaTypeSet,
+        indirect: &mut dyn FnMut(&Frame, &CardPredicate),
+    ) {
+        let permanent = self.live_permanent(id);
+        for ability in &view.mana_abilities {
+            types.insert(mana_types_of(&ability.mana));
+        }
+        if view.activated_abilities.is_empty() {
+            return;
+        }
+        let mut source = Frame::new(permanent.controller, Vec::new());
+        source.bind_source(Some(permanent.object), Some(permanent.object));
+        for ability in &view.activated_abilities {
+            if ability.zone != ActivationZone::Battlefield {
+                continue;
+            }
+            source.env_mut().x = i32::from(ability.mana_cost.x > 0);
+            let mut resolve_types = |of: &ManaTypeSource| {
+                let ManaTypeSource::CouldProduce(predicate) = of else {
+                    return self.mana_types(of, &source);
                 };
-                for effect in ability.effects.all_effects() {
-                    let current = self.mana_output_with(
-                        effect,
-                        &source,
-                        permanent.chosen.as_deref(),
-                        &mut resolve_types,
-                    );
-                    for mana in mana_output_choices(current.as_ref().unwrap_or(effect))
-                        .iter()
-                        .flatten()
-                    {
-                        types.insert(mana_types_of(mana));
-                    }
+                indirect(&source, predicate);
+                ManaTypeSet::EMPTY
+            };
+            for effect in ability.effects.all_effects() {
+                let current = self.mana_output_with(
+                    effect,
+                    &source,
+                    permanent.chosen.as_deref(),
+                    &mut resolve_types,
+                );
+                for mana in mana_output_choices(current.as_ref().unwrap_or(effect))
+                    .iter()
+                    .flatten()
+                {
+                    types.insert(mana_types_of(mana));
                 }
             }
         }
-        types
     }
 
     /// Resolve the announced text against the board at this point in payment.

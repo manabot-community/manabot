@@ -5270,3 +5270,82 @@ fn inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_li
     );
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Break the Ice destroys a land that is snow or could produce {C} (CR 106.7),
+/// tapped or not, and spares a land that produces only colored mana; overloaded
+/// it destroys each such land without targeting, and Blood Moon removes the {C}.
+mod break_the_ice {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offered_targets, zone_of},
+        play::{cast, cast_profile, castable, settle, tap},
+    };
+    use managym::state::{
+        card::{SpellProfile, TextSwap},
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    const CARDS: &[&str] = &[
+        "Break the Ice",
+        "Dark Depths",
+        "Wastes",
+        "Eldrazi Temple",
+        "Blood Moon",
+    ];
+
+    #[test]
+    fn targets_snow_and_colorless_lands_including_tapped_and_spares_colored_ones() {
+        let mut s = five_color_unfunded_setup(CARDS);
+        let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+        let wastes = s.force_permanent_on_battlefield(1, "Wastes");
+        let temple = s.force_permanent_on_battlefield(1, "Eldrazi Temple");
+        let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+        tap(&mut s, temple);
+        s.set_player_mana_pool(0, "BB");
+        cast(&mut s, "Break the Ice");
+        let targets = offered_targets(&s);
+        for land in [depths, wastes, temple] {
+            assert!(targets.contains(&Target::Permanent(land)));
+        }
+        assert!(!targets.contains(&Target::Permanent(mountain)));
+        let card = s.game().state.permanents[temple].as_ref().unwrap().object;
+        assert!(s.choose_target(Target::Permanent(temple)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn overload_destroys_each_matching_land_and_spares_the_rest() {
+        let mut s = five_color_unfunded_setup(CARDS);
+        s.force_permanent_on_battlefield(0, "Dark Depths");
+        s.force_permanent_on_battlefield(1, "Wastes");
+        s.force_permanent_on_battlefield(1, "Eldrazi Temple");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "4BB");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        settle(&mut s);
+        for (seat, name) in [(0, "Dark Depths"), (1, "Wastes"), (1, "Eldrazi Temple")] {
+            assert!(
+                s.battlefield_permanents_named(seat, name).is_empty(),
+                "{name}"
+            );
+        }
+        assert_eq!(s.battlefield_permanents_named(1, "Mountain").len(), 1);
+    }
+
+    #[test]
+    fn blood_moon_removes_the_colorless_ability_so_the_land_is_no_longer_a_target() {
+        let mut s = five_color_unfunded_setup(CARDS);
+        let temple = s.force_permanent_on_battlefield(1, "Eldrazi Temple");
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "BB");
+        assert!(castable(&mut s, spell));
+        s.force_permanent_on_battlefield(1, "Blood Moon");
+        assert!(
+            !castable(&mut s, spell),
+            "{temple:?} is a Mountain with no {{C}} ability"
+        );
+    }
+}
