@@ -37,7 +37,7 @@ fn dark_depths_becomes_marit_lage_when_its_last_ice_counter_is_removed() {
 
 #[test]
 fn foundations_spell_flashfreeze() {
-    crate::check_counterspell("Flashfreeze", "Gray Ogre", "Bonesplitter");
+    crate::check_counterspell("Flashfreeze", "Gray Ogre", "Sol Ring");
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn arcum_dagsson_makes_controller_sacrifice_artifact_creature() {
         play::{activate, settle},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Gray Ogre", "Bonesplitter"]);
+    let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Gray Ogre", "Sol Ring"]);
     let arcum = s.force_permanent_on_battlefield(0, "Arcum Dagsson");
     clear_summoning_sickness(&mut s, arcum);
     let jug = s.force_permanent_on_battlefield(1, "Juggernaut");
@@ -149,7 +149,7 @@ fn arcum_dagsson_does_nothing_when_its_target_is_gone() {
     };
     use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
     for target_leaves in [true, false] {
-        let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Bonesplitter"]);
+        let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Sol Ring"]);
         let arcum = s.force_permanent_on_battlefield(0, "Arcum Dagsson");
         clear_summoning_sickness(&mut s, arcum);
         let jug = s.force_permanent_on_battlefield(1, "Juggernaut");
@@ -448,7 +448,9 @@ mod commandeer {
     use crate::support::{
         game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
         inspect::{now, offered_targets, stack_spell_card, top_spell, zone_of},
-        play::{cast, cast_card, castable, choose, select_card, settle, target_opponent},
+        play::{
+            cast, cast_card, castable, choose, pay_or_decline, select_card, settle, target_opponent,
+        },
     };
     use managym::agent::action::Action;
     use managym::state::{
@@ -456,59 +458,58 @@ mod commandeer {
         zone::ZoneType,
     };
 
-    /// Player 0 casts Lightning Bolt at player 1; player 1 holds Commandeer
-    /// with `blue` Counterspells (and one Giant Growth) in hand.
-    fn stolen_bolt(blue: usize) -> (Scenario, ObjectId, ObjectId, Vec<ObjectId>) {
-        let mut s = five_color_setup(&[
-            "Commandeer",
-            "Lightning Bolt",
-            "Counterspell",
-            "Giant Growth",
-        ]);
-        let bolt = cast(&mut s, "Lightning Bolt");
-        target_opponent(&mut s);
-        let bolt = now(&s, bolt);
-        s.pass_priority();
-        clear_hand(&mut s, 1);
+    fn commandeer_in_hand(s: &mut Scenario, blue: usize) -> (ObjectId, Vec<ObjectId>) {
+        clear_hand(s, 1);
+        s.set_player_mana_pool(1, "");
         let pitched = (0..blue)
-            .map(|_| force_new_card_in_hand(&mut s, 1, "Counterspell"))
+            .map(|_| force_new_card_in_hand(s, 1, "Counterspell"))
             .collect();
-        force_new_card_in_hand(&mut s, 1, "Giant Growth");
-        let commandeer = force_new_card_in_hand(&mut s, 1, "Commandeer");
-        (s, bolt, commandeer, pitched)
+        let commandeer = force_new_card_in_hand(s, 1, "Commandeer");
+        (commandeer, pitched)
+    }
+
+    fn commandeer_top_spell(s: &mut Scenario, spell: ObjectId) {
+        let (commandeer, pitched) = commandeer_in_hand(s, 2);
+        cast_card(s, commandeer);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        for &card in &pitched {
+            select_card(s, card);
+        }
+        for card in pitched {
+            assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+        }
     }
 
     #[test]
     fn it_needs_two_other_blue_cards() {
-        for blue in [0, 1] {
-            let (mut s, _, commandeer, _) = stolen_bolt(blue);
-            s.set_player_mana_pool(1, "");
-            assert!(!castable(&mut s, commandeer), "{blue} blue card(s)");
+        for blue in 0..=2 {
+            let mut s = five_color_setup(&[
+                "Commandeer",
+                "Lightning Bolt",
+                "Counterspell",
+                "Giant Growth",
+            ]);
+            cast(&mut s, "Lightning Bolt");
+            target_opponent(&mut s);
+            s.pass_priority();
+            let (commandeer, _) = commandeer_in_hand(&mut s, blue);
+            force_new_card_in_hand(&mut s, 1, "Giant Growth");
+            assert_eq!(
+                castable(&mut s, commandeer),
+                blue == 2,
+                "{blue} blue card(s)"
+            );
         }
-        let (mut s, _, commandeer, _) = stolen_bolt(2);
-        s.set_player_mana_pool(1, "");
-        assert!(castable(&mut s, commandeer));
     }
 
     #[test]
     fn exiling_two_blue_cards_steals_the_spell_and_it_can_be_aimed_back() {
-        let (mut s, bolt, commandeer, pitched) = stolen_bolt(2);
-        s.set_player_mana_pool(1, "");
-        cast_card(&mut s, commandeer);
-        if s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-        {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
-        assert!(s.choose_target(Target::StackSpell(bolt)));
-        for &card in &pitched {
-            select_card(&mut s, card);
-        }
-        for &card in &pitched {
-            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-        }
+        let mut s = five_color_setup(&["Commandeer", "Lightning Bolt", "Counterspell"]);
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = now(&s, bolt);
+        s.pass_priority();
+        commandeer_top_spell(&mut s, bolt);
         s.pass_priority();
         s.pass_priority();
         let offered = offered_targets(&s);
@@ -521,38 +522,14 @@ mod commandeer {
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     }
 
-    /// Player 1 exiles two blue cards to Commandeer the spell on top of the
-    /// stack (targeting it, keeping its targets).
-    fn commandeer_top_spell(s: &mut Scenario, spell: ObjectId) {
-        clear_hand(s, 1);
-        let pitched: Vec<ObjectId> = (0..2)
-            .map(|_| force_new_card_in_hand(s, 1, "Counterspell"))
-            .collect();
-        let commandeer = force_new_card_in_hand(s, 1, "Commandeer");
-        s.set_player_mana_pool(1, "");
-        cast_card(s, commandeer);
-        if s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-        {
-            choose(s, |a| matches!(a, Action::PayCost { .. }));
-        }
-        assert!(s.choose_target(Target::StackSpell(spell)));
-        for &card in &pitched {
-            select_card(s, card);
-        }
-    }
-
     /// Ruling 2006-07-15: a copy made by the stolen spell's storm trigger is
     /// controlled by the player who cast the spell (CR 702.40a, 707.10).
     #[test]
     fn storm_copies_are_controlled_by_the_player_who_cast_the_stolen_spell() {
         let mut s =
             five_color_setup(&["Commandeer", "Counterspell", "Lightning Bolt", "Grapeshot"]);
-        let bolt = cast(&mut s, "Lightning Bolt");
+        cast(&mut s, "Lightning Bolt");
         target_opponent(&mut s);
-        let _ = bolt;
         s.pass_priority();
         settle(&mut s);
         let grapeshot = cast(&mut s, "Grapeshot");
@@ -584,7 +561,7 @@ mod commandeer {
         let mut s = five_color_setup(&["Commandeer", "Counterspell", "Corpse Dance"]);
         let dance = cast(&mut s, "Corpse Dance");
         let dance = now(&s, dance);
-        crate::support::play::pay_or_decline(&mut s, true);
+        pay_or_decline(&mut s, true);
         crate::support::play::spend_colorless(&mut s);
         assert!(top_spell(&s).announced_costs.was_buyback_paid());
         s.pass_priority();
@@ -668,11 +645,11 @@ mod commandeer {
     #[test]
     fn a_stolen_noncreature_permanent_spell_enters_under_the_thiefs_control() {
         let mut s = five_color_setup(&["Commandeer", "Counterspell", "Bonesplitter"]);
-        let ring = cast(&mut s, "Bonesplitter");
+        let equipment = cast(&mut s, "Bonesplitter");
         crate::support::play::pay_rest(&mut s);
-        let ring = now(&s, ring);
+        let equipment = now(&s, equipment);
         s.pass_priority();
-        commandeer_top_spell(&mut s, ring);
+        commandeer_top_spell(&mut s, equipment);
         s.pass_priority();
         s.pass_priority();
         settle(&mut s);
@@ -684,16 +661,9 @@ mod commandeer {
     fn a_creature_spell_is_not_a_legal_commandeer_target() {
         let mut s = five_color_setup(&["Commandeer", "Counterspell", "Gray Ogre"]);
         s.set_player_mana_pool(0, "2R");
-        let ogre = cast(&mut s, "Gray Ogre");
-        let ogre = now(&s, ogre);
-        clear_hand(&mut s, 1);
-        for _ in 0..2 {
-            force_new_card_in_hand(&mut s, 1, "Counterspell");
-        }
-        let commandeer = force_new_card_in_hand(&mut s, 1, "Commandeer");
+        cast(&mut s, "Gray Ogre");
         s.pass_priority();
-        s.set_player_mana_pool(1, "");
-        let _ = ogre;
+        let (commandeer, _) = commandeer_in_hand(&mut s, 2);
         assert!(
             !castable(&mut s, commandeer),
             "no noncreature spell to take"

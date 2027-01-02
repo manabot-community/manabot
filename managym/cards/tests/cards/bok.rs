@@ -272,29 +272,20 @@ mod disrupting_shoal {
     use crate::support::{
         game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
         inspect::{card_of, now, top_spell, zone_of},
-        play::{cast, cast_card, choose, select_card, settle, target_opponent},
+        play::{cast, cast_card, choose_mode, select_card, settle, target_opponent},
     };
-    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::agent::action::Action;
     use managym::state::{
         game_object::{ObjectId, Target},
         zone::ZoneType,
     };
 
-    /// Player 0 casts `spell`; player 1 holds Disrupting Shoal plus `hand`.
-    fn facing(spell: &str, hand: &[&str]) -> (Scenario, ObjectId, ObjectId, Vec<ObjectId>) {
-        let mut s = five_color_setup(&[
-            "Disrupting Shoal",
-            spell,
-            "Counterspell",
-            "Opt",
-            "Brainstorm",
-            "Giant Growth",
-            "Fire // Ice",
-        ]);
-        let victim = cast(&mut s, spell);
-        if spell == "Lightning Bolt" {
-            target_opponent(&mut s);
-        }
+    fn facing_bolt(hand: &[&str]) -> (Scenario, ObjectId, ObjectId, Vec<ObjectId>) {
+        let mut cards = vec!["Disrupting Shoal", "Lightning Bolt"];
+        cards.extend_from_slice(hand);
+        let mut s = five_color_setup(&cards);
+        let victim = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
         let victim = now(&s, victim);
         s.pass_priority();
         clear_hand(&mut s, 1);
@@ -318,34 +309,23 @@ mod disrupting_shoal {
             .collect()
     }
 
+    fn pitch_against_bolt(hand: &[&str]) -> (Scenario, ObjectId, Vec<ObjectId>) {
+        let (mut s, bolt, shoal, pitched) = facing_bolt(hand);
+        cast_card(&mut s, shoal);
+        (s, bolt, pitched)
+    }
+
     #[test]
     fn x_menu_is_the_pitchable_mana_values_not_a_range() {
-        // Counterspell (MV 2) and Opt (MV 1): X ∈ {1, 2}; 0 is a gap.
-        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
-        cast_card(&mut s, shoal);
-        if s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-        {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
-        assert_eq!(x_menu(&s), vec![1, 2]);
+        let (s, _, _) = pitch_against_bolt(&["Fire // Ice", "Opt", "Opt"]);
+        assert_eq!(x_menu(&s), vec![1, 4]);
     }
 
     #[test]
     fn pitching_a_matching_card_counters_the_spell_and_stack_value_includes_x() {
         // Lightning Bolt is MV 1; pitch Opt (MV 1): X = 1, Shoal's MV is 1 + 2.
-        let (mut s, victim, shoal, pitched) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
-        cast_card(&mut s, shoal);
-        if s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-        {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
-        crate::support::play::choose_mode(&mut s, 1);
+        let (mut s, victim, pitched) = pitch_against_bolt(&["Counterspell", "Opt"]);
+        choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::StackSpell(victim)));
         select_card(&mut s, pitched[1]);
         assert_eq!(zone_of(&s, pitched[1]), Some(ZoneType::Exile));
@@ -358,53 +338,28 @@ mod disrupting_shoal {
         settle(&mut s);
         assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
         s.assert_life(1, 20);
-        let _ = ActionSpaceKind::ChooseTarget;
     }
 
     #[test]
     fn a_pitched_card_with_x_in_its_cost_counts_x_as_zero() {
         // Ruling f471aa625b44: the second Shoal in hand is {X}{U}{U}, mana
         // value 2 in hand, so the only payable X is 2.
-        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Disrupting Shoal"]);
-        cast_card(&mut s, shoal);
-        if s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-        {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
+        let (s, _, _) = pitch_against_bolt(&["Disrupting Shoal"]);
         assert_eq!(x_menu(&s), vec![2]);
     }
 
     #[test]
     fn a_split_card_is_pitched_at_its_combined_mana_value() {
         // CR 709.4b: Fire // Ice in hand has mana value 4 (blue and red).
-        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Fire // Ice"]);
-        cast_card(&mut s, shoal);
-        if s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-        {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
+        let (s, _, _) = pitch_against_bolt(&["Fire // Ice"]);
         assert_eq!(x_menu(&s), vec![4]);
     }
 
     #[test]
     fn a_mismatched_value_resolves_without_countering() {
         // Pitch Counterspell (MV 2, X = 2) against a Bolt (MV 1): Bolt lands.
-        let (mut s, victim, shoal, pitched) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
-        cast_card(&mut s, shoal);
-        if s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-        {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
-        crate::support::play::choose_mode(&mut s, 2);
+        let (mut s, victim, pitched) = pitch_against_bolt(&["Counterspell", "Opt"]);
+        choose_mode(&mut s, 2);
         assert!(s.choose_target(Target::StackSpell(victim)));
         select_card(&mut s, pitched[0]);
         settle(&mut s);
@@ -418,7 +373,7 @@ mod disrupting_shoal {
         use managym::state::{
             ability::Actor, card::StaticAbility, effect::Modification, predicate::CardPredicate,
         };
-        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
+        let (mut s, _, shoal, _) = facing_bolt(&["Counterspell", "Opt"]);
         let source = s.force_permanent_on_battlefield(0, "Lightning Bolt");
         let object = card_of(&s, source);
         s.game_mut().state[object].statics = vec![StaticAbility::PlayerHas {
@@ -435,7 +390,7 @@ mod disrupting_shoal {
 
     #[test]
     fn the_alternative_cost_prompt_names_the_exiled_card_not_a_zero_cost() {
-        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
+        let (mut s, _, shoal, _) = facing_bolt(&["Counterspell", "Opt"]);
         // With mana for {X}{U}{U} the pitch is offered beside the mana cost.
         s.set_player_mana_pool(1, "UUU");
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -461,7 +416,7 @@ mod disrupting_shoal {
 
     #[test]
     fn it_cannot_pitch_itself_or_a_nonblue_card() {
-        let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Giant Growth"]);
+        let (mut s, _, shoal, _) = facing_bolt(&["Giant Growth"]);
         assert!(!crate::support::play::castable(&mut s, shoal));
     }
 }
