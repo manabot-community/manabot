@@ -702,12 +702,17 @@ impl Projection<'_> {
                 }
                 self.ask_text.extend(program(&question.kind)?);
             }
-            AfterNaming::Exile { player, count } => {
+            AfterNaming::Exile {
+                player,
+                count,
+                draw_for_hand_exiled,
+            } => {
                 let node = self.resolving_choice(frame, decision)?;
                 let text = effect_program(&[Effect::NameAndExileFromTargetPlayer {
                     player: player.clone(),
                     count: *count,
                     filter: scope.filter,
+                    draw_for_hand_exiled: *draw_for_hand_exiled,
                 }])?;
                 let span = self.instruction_span(node, text);
                 if let Some(target) = self.view.game.selected_player(player, frame) {

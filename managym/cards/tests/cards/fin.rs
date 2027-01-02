@@ -20436,7 +20436,8 @@ fn the_masamune_doubles_one_scry_for_simultaneous_deaths() {
             .filter(|e| matches!(
                 e,
                 GameEvent::Scried {
-                    player: PlayerId(0)
+                    player: PlayerId(0),
+                    bottom: 0,
                 }
             ))
             .count(),

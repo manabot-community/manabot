@@ -353,6 +353,7 @@ export interface PlayerTurnHistory {
   proliferated?: boolean;
   flipped_coin?: boolean;
   plays_outside_hand?: number;
+  plays_from_exile?: number;
   cards_left_graveyard?: number;
   cards_put_into_exile?: number;
   tokens_created?: number;

@@ -450,7 +450,7 @@ mod tests {
         frame.complete_with_event(crate::flow::event::GameEvent::Connived { player });
         let mut payment = frame.clone();
         payment.push(Frame::new(player, vec![]), ReturnAction::ResolutionPayment);
-        payment.complete_with_event(crate::flow::event::GameEvent::Scried { player });
+        payment.complete_with_event(crate::flow::event::GameEvent::Scried { player, bottom: 0 });
         sink.resolve(&payment);
         assert!(sink.abilities.contains_key(&PublicId(7)));
         sink.resolve(&frame);
