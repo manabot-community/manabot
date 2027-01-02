@@ -146,6 +146,7 @@ impl Game {
             _ => u32::MAX,
         };
         let mut completion = AttackCompletion::new();
+        let mut payment = None;
         loop {
             let action_space = match self.opening_actions() {
                 Some(space) => Some(space),
@@ -169,10 +170,9 @@ impl Game {
                         space.kind
                     )));
                 }
-                if let Some(action) = self.automatic_payment_action(&space)? {
+                if let Some(action) = self.automatic_payment_action(&space, &mut payment)? {
                     completion.clear();
-                    self.execute_action(&action)?;
-                    self.skip_trivial_count += 1;
+                    self.execute_automatic_payment(action, &mut payment)?;
                     continue;
                 }
                 if !self.skip_trivial
@@ -199,6 +199,7 @@ impl Game {
                 self.execute_action(action)?;
                 self.skip_trivial_count += 1;
             } else {
+                payment = None;
                 completion.clear();
             }
         }
