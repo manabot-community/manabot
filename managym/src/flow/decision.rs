@@ -1205,6 +1205,16 @@ fn reads_damaged_players(frame: &Frame) -> bool {
     })
 }
 
+/// "A creature tapped this way".
+pub(super) fn reads_tapped_this_way(frame: &Frame) -> bool {
+    queue_reads(frame, |node| {
+        matches!(
+            node.downcast_ref::<ObjectSelector>(),
+            Some(ObjectSelector::TappedThisWay)
+        )
+    })
+}
+
 /// "The damage dealt this way".
 fn reads_damage_dealt(frame: &Frame) -> bool {
     queue_reads(frame, |node| {

@@ -17203,3 +17203,62 @@ fn wear_tear_fused_offer_and_target_slots_follow_the_announcement() {
         cold.state_digest().unwrap()
     );
 }
+
+/// Suppression Ray paused at its energy choice (CR 701.26a): the creatures the
+/// spell tapped, not the ones already tapped, reach both graph settings and
+/// the agent's effect view, and they enter the state digest.
+#[test]
+fn suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest() {
+    let paused = |spell_taps_first: bool| {
+        let mut game = priority_fixture(&["Suppression Ray", "Gray Ogre", "Gray Ogre"]);
+        game.state.players[0]
+            .counters
+            .change(CounterKind::Energy, 2);
+        let ogres = [
+            game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+                .unwrap(),
+            game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+                .unwrap(),
+        ];
+        let spent = ogres[usize::from(spell_taps_first)];
+        game.state.permanents[spent].as_mut().unwrap().tap();
+        hand_card(&mut game, PlayerId(0), "Suppression Ray");
+        *game.state.mana_pool_mut(PlayerId(0)) = Mana::parse("3WW").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        step_offer(&mut game, |a| {
+            matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. })
+        });
+        for _ in 0..2 {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        (game, ogres, spent)
+    };
+    let (first, _, spent) = paused(false);
+    let (second, _, _) = paused(true);
+    assert_ne!(
+        first.state_digest_over(default_content_pack()),
+        second.state_digest_over(default_content_pack()),
+        "which creature the spell tapped is state"
+    );
+    assert!(first.state.permanents[spent].as_ref().unwrap().tapped);
+    check_views(&first, |input| {
+        let edges: Vec<_> = answers(input, "tapped").collect();
+        // Suspended decisions are acting-seat-only.
+        let expected = usize::from(input.viewer == PlayerId(0));
+        assert_eq!(edges.len(), expected, "only the freshly tapped creature");
+    });
+    let mut fork = first.clone();
+    let mut replay = first.clone();
+    for game in [&mut fork, &mut replay] {
+        game.step(2).unwrap();
+    }
+    assert_eq!(
+        fork.action_space().unwrap().actions,
+        replay.action_space().unwrap().actions
+    );
+    assert_eq!(
+        fork.state_digest_over(default_content_pack()),
+        replay.state_digest_over(default_content_pack())
+    );
+}

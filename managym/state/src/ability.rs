@@ -4810,9 +4810,6 @@ pub enum ObjectSelector {
     /// to, as they still exist ("a creature dealt damage this way");
     /// prevented damage deals none.
     DamagedThisWay,
-    /// The permanents the scope's latest `Tap` instruction actually tapped
-    /// (CR 701.26a): one already tapped is not tapped this way.
-    TappedThisWay,
     /// The cards in your hand that you drew this turn (CR 121.1).
     DrawnThisTurn,
     /// Exact objects chosen by the enclosing SelectObjects operation.
@@ -4907,6 +4904,9 @@ pub enum ObjectSelector {
         owner: PlayerSelector,
         predicate: Box<CardPredicate>,
     },
+    /// The permanents the scope's latest `Tap` instruction actually tapped
+    /// (CR 701.26a): one already tapped is not tapped this way.
+    TappedThisWay,
 }
 
 /// The clause and bounds of [`ObjectSelector::Each`].

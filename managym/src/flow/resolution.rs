@@ -5052,7 +5052,10 @@ impl Game {
             }
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
-                frame.results_mut().tapped.clear();
+                let record = super::decision::reads_tapped_this_way(frame);
+                if record {
+                    frame.results_mut().tapped.clear();
+                }
                 for id in self.selected_permanents(what, frame) {
                     let by = match (
                         frame.scope().selected_by_each,
@@ -5063,7 +5066,7 @@ impl Game {
                             .map_or(frame.actor, |permanent| permanent.controller),
                         _ => frame.actor,
                     };
-                    if self.tap_in_batch(id, false, Some(by)) {
+                    if self.tap_in_batch(id, false, Some(by)) && record {
                         if let Some(object) = self.permanent_object(id) {
                             frame.results_mut().tapped.push(object);
                         }
