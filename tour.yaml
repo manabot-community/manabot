@@ -1,0 +1,20 @@
+at: 7146745eb283950b76b49c4df2c6d2372313ede9
+first:
+  - path: managym/README.md
+    why: What the censuses and transfer report do
+  - path: docs/development.md
+  - path: managym/cards/AGENTS.md
+  - path: scripts/judge_qa_census.py
+    why: Required gate versus full-catalog candidates
+  - path: scripts/rulings_census.py
+    why: Primitive families and the offline transfer report
+  - path: scripts/external_census.py
+    why: Shared catalog loader, shield-counter suite
+  - path: managym/tests/fixtures/judge_qa.jsonl
+    why: New rows, including one recorded disagreement
+  - path: managym/tests/fixtures/external_scenarios.jsonl
+    why: XMage prevention and shield scenarios
+  - path: managym/cards/tests/cards/
+    why: Rust witnesses behind the new rows
+  - path: tests/infra/
+  - path: .lf/qa/oracle-rulings.md
