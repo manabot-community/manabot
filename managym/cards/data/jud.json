@@ -91,6 +91,31 @@
     "text_box": "You may reveal an instant card you own from outside the game and put it into your hand. Exile Cunning Wish."
   },
   {
+    "key": "jud.flaring_pain",
+    "scryfall_id": "eeb5c96a-1d16-459d-9968-ced9a8f1c520",
+    "name": "Flaring Pain",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"DamageCantBePrevented": "Any"},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Damage can't be prevented this turn.\nFlashback {R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "jud.lava_dart",
     "scryfall_id": "865bb1d3-5b7d-40e9-87cc-96be9524a105",
     "name": "Lava Dart",

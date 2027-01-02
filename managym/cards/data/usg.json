@@ -375,6 +375,21 @@
     "text_box": "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\""
   },
   {
+    "key": "usg.raze",
+    "scryfall_id": "56d51b3c-24e9-41b6-b7cd-c70329e498ca",
+    "name": "Raze",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Land"}}}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a land.\nDestroy target land."
+  },
+  {
     "key": "usg.serras_sanctum",
     "scryfall_id": "f7a18130-dbaa-4657-a885-3a96a985935a",
     "name": "Serra's Sanctum",

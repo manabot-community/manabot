@@ -157,6 +157,25 @@
     "text_box": "This land enters tapped.\n{T}: Add {R} or {W}."
   },
   {
+    "key": "gtc.burning_tree_emissary",
+    "scryfall_id": "899d5f35-3613-4c69-9176-13baf442fb50",
+    "name": "Burning-Tree Emissary",
+    "mana_cost": "{R/G}{R/G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "AddMana", "mana": "{R}{G}"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, add {R}{G}."
+  },
+  {
     "key": "gtc.consuming_aberration",
     "scryfall_id": "6354de66-f7f8-4e33-98d0-52624d3d7828",
     "name": "Consuming Aberration",

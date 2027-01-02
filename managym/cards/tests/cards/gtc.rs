@@ -671,3 +671,24 @@ fn thespians_stage_copies_an_animated_land_unanimated() {
     assert!(!s.game().characteristics(stage).types.is_creature());
     assert_eq!(counters_of(&s, stage, CounterKind::PlusOnePlusOne), 0);
 }
+
+#[test]
+fn burning_tree_emissary_adds_red_and_green_only_when_the_trigger_resolves() {
+    use crate::support::{game::five_color_unfunded_setup, play::cast};
+    use managym::state::mana::Mana;
+
+    for payment in ["RR", "GG", "RG"] {
+        let mut s = five_color_unfunded_setup(&["Burning-Tree Emissary"]);
+        s.set_player_mana_pool(0, payment);
+        cast(&mut s, "Burning-Tree Emissary");
+        crate::support::play::pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("RG")
+        );
+    }
+}

@@ -2491,6 +2491,29 @@
     "text_box": "Devoid (This card has no color.)\nMenace\nWhenever you sacrifice a nontoken permanent, create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\""
   },
   {
+    "key": "mh3.sneaky_snacker",
+    "scryfall_id": "0e3aedae-e4bb-48e3-9f8b-bea0430df306",
+    "name": "Sneaky Snacker",
+    "mana_cost": "{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "Draws", "who": "You", "nth": 3}
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Battlefield", "tapped": true}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen you draw your third card in a turn, return this card from your graveyard to the battlefield tapped."
+  },
+  {
     "key": "mh3.sorin_of_house_markov",
     "scryfall_id": "1d7474fc-0042-4be9-81f3-5f66f4b16740",
     "name": "Sorin of House Markov",

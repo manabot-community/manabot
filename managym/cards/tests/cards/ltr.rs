@@ -2581,3 +2581,25 @@ fn gandalf_doubles_a_single_trigger_for_two_artifact_tokens_entering() {
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2);
 }
+
+#[test]
+fn rally_at_the_hornburg_grants_haste_to_existing_and_new_humans_only() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Rally at the Hornburg", "Grim Lavamancer", "Llanowar Elves"]);
+    let human = s.force_permanent_on_battlefield(0, "Grim Lavamancer");
+    let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let opponent = s.force_permanent_on_battlefield(1, "Grim Lavamancer");
+    cast(&mut s, "Rally at the Hornburg");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let soldiers = s.battlefield_permanents_named(0, "Human Soldier Token");
+    assert_eq!(soldiers.len(), 2);
+    for id in soldiers.into_iter().chain([human]) {
+        assert!(keywords(&s, id).has(Keyword::Haste));
+    }
+    let late = s.force_permanent_on_battlefield(0, "Grim Lavamancer");
+    for id in [elf, opponent, late] {
+        assert!(!keywords(&s, id).has(Keyword::Haste));
+    }
+}

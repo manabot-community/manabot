@@ -108,6 +108,43 @@
     "text_box": "Destroy target artifact, enchantment, or creature with flying."
   },
   {
+    "key": "znr.cleansing_wildfire",
+    "scryfall_id": "492d77e5-acc6-41b8-8930-f39d69234919",
+    "name": "Cleansing Wildfire",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
+            ]
+          }
+        ]
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.\nDraw a card."
+  },
+  {
     "key": "znr.crawling_barrens",
     "scryfall_id": "7bd0e025-7a75-4641-a51a-27df9dcde05f",
     "name": "Crawling Barrens",
@@ -956,5 +993,41 @@
       }
     ],
     "text_box": "Kicker {X}. X can't be 0. (You may pay an additional {X} as you cast this spell.)\nFlying\nWhen this creature enters, if it was kicked, gain control of target artifact with mana value X or less. If that artifact is an Equipment, attach it to this creature."
+  },
+  {
+    "key": "znr.valakut_awakening",
+    "scryfall_id": "228e551e-023a-4c9a-8f32-58dae6ffdf7f",
+    "name": "Valakut Awakening",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+        "effects": [
+          {"effect": "Move", "library_end": "Bottom", "what": "Selected", "to": "Library"},
+          {
+            "effect": "DrawCards",
+            "count": {
+              "value": "Arithmetic",
+              "op": "Add",
+              "left": {"value": "Objects", "of": "Moved"},
+              "right": 1
+            }
+          }
+        ],
+        "if_declined": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Valakut Stoneforge",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{R}"}],
+      "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+      "text_box": "This land enters tapped.\n{T}: Add {R}."
+    }
   }
 ]

@@ -731,3 +731,31 @@ fn minsc_and_boo_reflexive_trigger_with_an_illegal_target_deals_nothing_and_draw
     s.assert_life(1, 20);
     assert_eq!(hand(&s, 0).len(), before, "no cards drawn");
 }
+
+#[test]
+fn campfire_gains_life_or_exiles_itself_to_shuffle_only_your_graveyard() {
+    use crate::support::{game::plant_in_graveyard, play::activate};
+
+    let mut s = five_color_unfunded_setup(&["Campfire"]);
+    let fire = s.force_permanent_on_battlefield(0, "Campfire");
+    let card = card_of(&s, fire);
+    let own = plant_in_graveyard(&mut s, 0, "Forest");
+    let theirs = plant_in_graveyard(&mut s, 1, "Island");
+
+    let mut life = s.clone();
+    life.set_player_mana_pool(0, "1");
+    activate(&mut life, fire, 0);
+    settle(&mut life);
+    life.assert_life(0, 22);
+    assert!(tapped(&life, fire));
+    assert_eq!(zone_of(&life, own), Some(ZoneType::Graveyard));
+
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, fire, 1);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, own), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, own), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+}

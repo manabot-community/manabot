@@ -1498,3 +1498,24 @@ fn turnabout_untaps_only_the_chosen_type_of_the_target_player() {
     assert!(!tapped(&s, land));
     assert!(tapped(&s, ogre));
 }
+
+#[test]
+fn raze_sacrifices_a_land_before_destroying_its_target() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, select_cost_cards, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Raze"]);
+    let cost = s.force_permanent_on_battlefield(0, "Forest");
+    let target = s.force_permanent_on_battlefield(1, "Island");
+    let (forest, island) = (card_of(&s, cost), card_of(&s, target));
+    cast(&mut s, "Raze");
+    assert!(s.choose_target(Target::Permanent(target)));
+    select_cost_cards(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, island), Some(ZoneType::Battlefield));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, island), Some(ZoneType::Graveyard));
+}

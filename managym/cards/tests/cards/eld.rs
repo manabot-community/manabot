@@ -4949,3 +4949,28 @@ fn charmed_sleep_taps_its_creature_and_keeps_it_tapped_through_untap() {
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
     assert!(tapped(&s, giant));
 }
+
+#[test]
+fn castle_locthwain_checks_for_a_swamp_and_counts_the_new_card_before_priority() {
+    use crate::support::{
+        inspect::{hand, tapped},
+        play::{play_land, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Castle Locthwain"]);
+    let mut without = s.clone();
+    let castle = play_land(&mut without, "Castle Locthwain");
+    assert!(tapped(&without, castle));
+
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let castle = play_land(&mut s, "Castle Locthwain");
+    assert!(!tapped(&s, castle));
+    move_to_hand(&mut s, "Forest");
+    s.set_player_mana_pool(0, "1BB");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    activate(&mut s, castle, 0);
+    assert!(tapped(&s, castle));
+    s.assert_life(0, 20);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+    s.assert_life(0, 18);
+}

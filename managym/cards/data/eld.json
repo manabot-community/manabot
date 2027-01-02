@@ -205,6 +205,50 @@
     "text_box": "Flash\nFlying\nThis creature can block only creatures with flying."
   },
   {
+    "key": "eld.castle_locthwain",
+    "scryfall_id": "12b8c2e6-5256-4e7e-8d7d-4b386419780a",
+    "name": "Castle Locthwain",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{B}{B}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {
+            "effect": "LoseLife",
+            "player": "You",
+            "amount": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Swamp"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control a Swamp.\n{T}: Add {B}.\n{1}{B}{B}, {T}: Draw a card, then you lose life equal to the number of cards in your hand."
+  },
+  {
     "key": "eld.cauldron_familiar",
     "scryfall_id": "9a539a23-8383-4525-82dd-acfe1d219fe9",
     "name": "Cauldron Familiar",

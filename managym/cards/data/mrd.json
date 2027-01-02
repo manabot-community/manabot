@@ -159,6 +159,14 @@
     "text_box": "{T}: Add three mana of any one color."
   },
   {
+    "key": "mrd.great_furnace",
+    "scryfall_id": "2877281d-c85d-4f32-b40d-828b93c4ee8e",
+    "name": "Great Furnace",
+    "types": ["Land", "Artifact"],
+    "mana_abilities": [{"mana": "{R}"}],
+    "text_box": "{T}: Add {R}."
+  },
+  {
     "key": "mrd.leonin_skyhunter",
     "scryfall_id": "275a47e1-816c-44f9-bd05-b8b56410436f",
     "name": "Leonin Skyhunter",

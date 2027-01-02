@@ -443,6 +443,48 @@
     "text_box": "When this creature enters, create four 1/1 colorless Myr artifact creature tokens.\nWhenever this creature attacks, you may tap X untapped Myr you control. If you do, this creature gets +X/+0 until end of turn and deals X damage to the player or planeswalker it's attacking."
   },
   {
+    "key": "som.nihil_spellbomb",
+    "scryfall_id": "603d217b-6375-46fc-992a-8dbd779da1e5",
+    "name": "Nihil Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{B}"},
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "ZoneOf",
+              "player": {"Target": {"players": "AnyPlayer"}},
+              "zone": "Graveyard"
+            },
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Exile target player's graveyard.\nWhen this artifact is put into a graveyard from the battlefield, you may pay {B}. If you do, draw a card."
+  },
+  {
     "key": "som.painful_quandary",
     "scryfall_id": "fecf3dae-1a0c-4cf3-b9bd-ec2ad6acaa1b",
     "notes": ["That player chooses: discard a card, or lose 5 life."],

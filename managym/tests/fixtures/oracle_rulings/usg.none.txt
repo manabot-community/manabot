@@ -9,3 +9,4 @@ usg.serras_sanctum
 usg.telepathy
 usg.tolarian_academy
 usg.voltaic_key
+usg.raze

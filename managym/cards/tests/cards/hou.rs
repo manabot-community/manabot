@@ -623,3 +623,49 @@ fn earthshaker_khenra_target_still_cannot_block_after_it_grows() {
     });
     assert!(!can_block);
 }
+
+#[test]
+fn chandras_defeat_targets_red_permanents_and_only_loots_for_chandra() {
+    use crate::support::{
+        game::{move_to_hand, planeswalker_with_loyalty},
+        inspect::{counters_of, hand, library_top, offered_targets},
+        play::select_card,
+    };
+
+    let mut s = five_color_setup(&[
+        "Chandra's Defeat",
+        "Chandra, Torch of Defiance",
+        "Liliana of the Veil",
+        "Gray Ogre",
+        "Bear Cub",
+        "Goblin Bombardment",
+    ]);
+    let chandra = planeswalker_with_loyalty(&mut s, "Chandra, Torch of Defiance", 6);
+    planeswalker_with_loyalty(&mut s, "Liliana of the Veil", 6);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+    let discard = move_to_hand(&mut s, "Forest");
+    cast(&mut s, "Chandra's Defeat");
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::Permanent(chandra)));
+    let mut creature = s.clone();
+    assert!(creature.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut creature);
+    assert!(creature.game().state.permanents[ogre].is_none());
+    assert!(creature.game().state.suspended_decision.is_none());
+    assert_eq!(hand(&creature, 0), [discard]);
+
+    assert!(s.choose_target(Target::Permanent(chandra)));
+    let draw = library_top(&s, 0);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 1);
+    let mut declined = s.clone();
+    settle(&mut declined);
+    assert_eq!(hand(&declined, 0), [discard]);
+    select_card(&mut s, discard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Hand));
+}

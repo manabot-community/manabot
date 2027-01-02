@@ -1650,3 +1650,110 @@ fn shatterskull_the_hammer_pass_enters_untapped_only_for_three_life() {
         );
     }
 }
+
+#[test]
+fn cleansing_wildfire_checks_legality_but_does_not_require_destruction() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, offered_cards, permanent_of, tapped, zone_of},
+        play::{choose_mode, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    for (owner, indestructible, removed) in [(1, false, false), (0, true, false), (1, false, true)]
+    {
+        let mut s = five_color_setup(&["Cleansing Wildfire", "Mystic Sanctuary"]);
+        let land = s.force_permanent_on_battlefield(owner, "Mountain");
+        let card = card_of(&s, land);
+        if indestructible {
+            until_end_of_turn(
+                &mut s,
+                land,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            );
+        }
+        cast(&mut s, "Cleansing Wildfire");
+        assert!(s.choose_target(Target::Permanent(land)));
+        spend_colorless(&mut s);
+        if removed {
+            move_card(&mut s, card, ZoneType::Hand);
+            resolve_top(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert!(hand(&s, 0).is_empty());
+            continue;
+        }
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().player, Some(PlayerId(owner)));
+        assert_eq!(
+            zone_of(&s, card),
+            Some(if indestructible {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+        let mut declined = s.clone();
+        choose_mode(&mut declined, 1);
+        settle(&mut declined);
+        assert_eq!(hand(&declined, 0).len(), 1);
+        choose_mode(&mut s, 0);
+        let basics = offered_cards(&s);
+        assert!(!basics
+            .iter()
+            .any(|id| s.game().state[*id].name == "Mystic Sanctuary"));
+        let plains = *basics
+            .iter()
+            .find(|id| s.game().state[**id].name == "Plains")
+            .unwrap();
+        select_card(&mut s, plains);
+        settle(&mut s);
+        assert!(tapped(&s, permanent_of(&s, plains).unwrap()));
+        assert_eq!(hand(&s, 0).len(), 1);
+        assert!(hand(&s, 1).is_empty());
+    }
+}
+
+#[test]
+fn valakut_awakening_bottoms_any_number_at_resolution_then_draws_one_more() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{library, now, offered_cards},
+        play::{select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Valakut Awakening"]);
+    let forest = move_to_hand(&mut s, "Forest");
+    cast(&mut s, "Valakut Awakening");
+    spend_colorless(&mut s);
+    let island = move_to_hand(&mut s, "Island");
+    resolve_top(&mut s);
+    assert!(offered_cards(&s).contains(&island));
+    let mut zero = s.clone();
+    settle(&mut zero);
+    assert_eq!(hand(&zero, 0).len(), 3);
+    assert!(hand(&zero, 0).contains(&forest));
+    assert!(hand(&zero, 0).contains(&island));
+
+    select_card(&mut s, forest);
+    select_card(&mut s, island);
+    settle(&mut s);
+    let bottom = &library(&s, 0)[..2];
+    assert!(bottom.contains(&now(&s, forest)));
+    assert!(bottom.contains(&now(&s, island)));
+    assert_eq!(hand(&s, 0).len(), 3);
+}
+
+#[test]
+fn valakut_stoneforge_enters_tapped_and_produces_red() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::tapped, play::play_land};
+    let mut s = five_color_unfunded_setup(&["Valakut Awakening", "Lava Spike"]);
+    let land = play_land(&mut s, "Valakut Awakening");
+    assert!(tapped(&s, land));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast(&mut s, "Lava Spike");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert!(tapped(&s, land));
+    s.assert_life(1, 17);
+}

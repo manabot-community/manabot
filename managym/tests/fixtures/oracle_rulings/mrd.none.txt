@@ -14,3 +14,4 @@ mrd.talisman_of_unity
 mrd.thoughtcast
 mrd.viridian_joiner
 mrd.sylvan_scrying
+mrd.great_furnace

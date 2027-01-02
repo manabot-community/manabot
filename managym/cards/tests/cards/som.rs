@@ -1798,3 +1798,45 @@ fn magus_of_the_moon_stops_blackcleave_cliffs_entering_tapped() {
     assert!(!tapped(&s, land));
     assert!(s.game().characteristics(land).has_subtype("Mountain"));
 }
+
+#[test]
+fn nihil_spellbomb_can_target_an_empty_graveyard_and_draw_before_exiling_it() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, hand, offered_targets, zone_of},
+        play::{activate, pass_until, pay_or_decline},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Nihil Spellbomb"]);
+    let bomb = s.force_permanent_on_battlefield(0, "Nihil Spellbomb");
+    let card = card_of(&s, bomb);
+    s.set_player_mana_pool(0, "B");
+    activate(&mut s, bomb, 0);
+    let targets = offered_targets(&s);
+    for player in [0, 1] {
+        assert!(targets.contains(&Target::Player(PlayerId(player))));
+    }
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    let later = plant_in_graveyard(&mut s, 1, "Mountain");
+    let mut declined = s.clone();
+    pay_or_decline(&mut declined, false);
+    settle(&mut declined);
+    assert!(hand(&declined, 0).is_empty());
+    assert_eq!(zone_of(&declined, later), Some(ZoneType::Exile));
+
+    pay_or_decline(&mut s, true);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(zone_of(&s, later), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, later), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

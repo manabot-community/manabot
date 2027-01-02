@@ -7895,3 +7895,28 @@ fn sundering_eruption_with_an_illegal_target_does_nothing() {
     assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
     assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }
+
+#[test]
+fn sneaky_snacker_returns_tapped_only_on_its_owners_third_draw() {
+    use crate::support::{
+        game::plant_in_graveyard, inspect::permanent_of, play::resolve_until_priority,
+    };
+
+    let mut s = five_color_setup(&["Sneaky Snacker"]);
+    let own = plant_in_graveyard(&mut s, 0, "Sneaky Snacker");
+    let theirs = plant_in_graveyard(&mut s, 1, "Sneaky Snacker");
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    resolve_until_priority(&mut s);
+    assert_eq!(zone_of(&s, own), Some(ZoneType::Graveyard));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    resolve_until_priority(&mut s);
+    let faerie = permanent_of(&s, own).unwrap();
+    assert!(tapped(&s, faerie));
+    assert!(keywords(&s, faerie).has(Keyword::Flying));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+
+    let late = plant_in_graveyard(&mut s, 0, "Sneaky Snacker");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    resolve_until_priority(&mut s);
+    assert_eq!(zone_of(&s, late), Some(ZoneType::Graveyard));
+}

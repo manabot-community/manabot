@@ -1144,3 +1144,50 @@ fn ethereal_armor_counts_enchantments_you_control() {
     assert_eq!(c.pt(), (4, 4), "Armor and the Lair are two enchantments");
     assert!(c.keywords.has(managym::state::card::Keyword::FirstStrike));
 }
+
+#[test]
+fn electrickery_overload_hits_hexproof_but_respects_protection() {
+    use crate::support::game::{protection, until_end_of_turn};
+    use managym::state::{
+        card::{Keyword, Keywords, SourceQuality},
+        effect::Modification,
+        mana::Color,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Electrickery", "Llanowar Elves"]);
+    let own = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let normal = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let hexproof = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let protected = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    until_end_of_turn(
+        &mut s,
+        hexproof,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    until_end_of_turn(
+        &mut s,
+        protected,
+        protection(SourceQuality::Color(Color::Red)),
+    );
+    let card = force_new_card_in_hand(&mut s, 0, "Electrickery");
+    let mut single = s.clone();
+    single.set_player_mana_pool(0, "R");
+    cast_profile(&mut single, card, SpellProfile::Front);
+    assert_eq!(offered_targets(&single), [Target::Permanent(normal)]);
+    assert!(single.choose_target(Target::Permanent(normal)));
+    settle(&mut single);
+    assert!(single.game().state.permanents[normal].is_none());
+    assert!(single.game().state.permanents[hexproof].is_some());
+
+    s.set_player_mana_pool(0, "1R");
+    cast_profile(&mut s, card, SpellProfile::Swapped(TextSwap::Overload));
+    assert!(top_spell(&s).answers.chosen.is_empty());
+    assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 1);
+    settle(&mut s);
+    for id in [normal, hexproof] {
+        assert!(s.game().state.permanents[id].is_none());
+    }
+    for id in [own, protected] {
+        assert!(s.game().state.permanents[id].is_some());
+    }
+}

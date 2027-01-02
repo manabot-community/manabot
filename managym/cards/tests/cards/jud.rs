@@ -629,3 +629,44 @@ fn anger_planted_in_the_graveyard_counts_a_nonbasic_land_made_a_mountain_by_magu
         "Magus makes the nonbasic land a Mountain"
     );
 }
+
+#[test]
+fn flaring_pain_stops_prevention_but_keeps_damage_doubling_even_on_flashback() {
+    use crate::support::{
+        inspect::permanent,
+        play::{activate, cast},
+    };
+    for flashback in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Flaring Pain",
+            "Fanatical Firebrand",
+            "Twinflame Tyrant",
+            "Daunting Defender",
+        ]);
+        s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+        let source = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+        let cleric = s.force_permanent_on_battlefield(1, "Daunting Defender");
+        let pain = if flashback {
+            let card = plant_in_graveyard(&mut s, 0, "Flaring Pain");
+            s.set_player_mana_pool(0, "R");
+            cast_card(&mut s, card);
+            card
+        } else {
+            s.set_player_mana_pool(0, "1R");
+            cast(&mut s, "Flaring Pain")
+        };
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, pain),
+            Some(if flashback {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+        activate(&mut s, source, 0);
+        assert!(s.choose_target(Target::Permanent(cleric)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, cleric).damage, 2);
+    }
+}

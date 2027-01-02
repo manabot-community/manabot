@@ -40,6 +40,24 @@ def test_gauntlet_keeps_both_formats_of_izzet_spellementals() -> None:
     assert "4 Stubborn Denial" in main
 
 
+def test_gauntlet_selects_the_best_complete_pauper_burn_and_goblins_lists() -> None:
+    pauper = {
+        deck["archetype"]: deck
+        for deck in json.loads(PACK.read_bytes())
+        if deck["format"] == "Pauper"
+    }
+    for archetype, place, main, side in [
+        ("Burn", 1, "4 Sneaky Snacker", "2 Electrickery"),
+        ("Goblins", 2, "4 Great Furnace", "1 Flaring Pain"),
+    ]:
+        deck = pauper[archetype]
+        assert deck["placement"] == place
+        lines = deck["lines"]
+        split = lines.index("Sideboard")
+        assert main in lines[:split]
+        assert side in lines[split + 1 :]
+
+
 def _event(fmt: str, slug: str, day: str) -> str:
     def card(name: str, qty: int) -> dict:
         return {"qty": str(qty), "card_attributes": {"card_name": name}}

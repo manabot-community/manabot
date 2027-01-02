@@ -845,3 +845,23 @@ fn shrapnel_blast_sacrifices_its_artifact_before_anyone_can_respond() {
     select_cost_cards(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
 }
+
+#[test]
+fn great_furnace_pays_for_galvanic_blast_and_counts_for_metalcraft() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::tapped,
+        play::{cast, play_land, settle, target_opponent},
+    };
+    let mut s = five_color_unfunded_setup(&["Great Furnace", "Sol Ring", "Galvanic Blast"]);
+    let furnace = play_land(&mut s, "Great Furnace");
+    assert!(!tapped(&s, furnace));
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+    }
+    cast(&mut s, "Galvanic Blast");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, furnace));
+    s.assert_life(1, 16);
+}
