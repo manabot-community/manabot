@@ -1,0 +1,885 @@
+{
+  "znr.beyeen_veil": [
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "There is a single triangle icon in the top left corner of the front face. There is a double triangle icon in the top left corner of the back face."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "To determine whether it is legal to play a modal double-faced card, consider only the characteristics of the face you\u2019re playing and ignore the other face\u2019s characteristics."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If an effect allows you to play a specific modal double-faced card, you may cast it as a spell or play it as a land, as determined by which face you choose to play. If an effect allows you to cast (rather than \u201cplay\u201d) a specific modal double-faced card, you can\u2019t play it as a land."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If an effect allows you to play a land or cast a spell from among a group of cards, you may play or cast a modal double-faced card with any face that fits the criteria of that effect."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "The mana value of a modal double-faced card is based on the characteristics of the face that\u2019s being considered. On the stack and battlefield, consider whichever face is up. In all other zones, consider only the front face. This is different than how the mana value of a transforming double-faced card is determined."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "A modal double-faced card can\u2019t be transformed or be put onto the battlefield transformed. Ignore any instruction to transform a modal double-faced card or to put one onto the battlefield transformed."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If an effect puts a double-faced card onto the battlefield, it enters with its front face up. If that front face can\u2019t be put onto the battlefield, it doesn\u2019t enter the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If an effect instructs a player to choose a card name, the name of either face may be chosen. If that effect or a linked ability refers to a spell with the chosen name being cast and/or a land with the chosen name being played, it considers only the chosen name, not the other face\u2019s name."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b03de49d-246f-44e2-9487-9e4e43ec7be4",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "In the Commander variant, a double-faced card\u2019s color identity is determined by the mana costs and mana symbols in the rules text of both faces combined. If either face has a color indicator or basic land type, those are also considered."
+    }
+  ],
+  "mh2.break_the_ice": [
+    {
+      "object": "ruling",
+      "oracle_id": "22ec98d2-0ac5-48a2-b48b-c6a98f35ecf0",
+      "source": "wotc",
+      "published_at": "2024-01-12",
+      "comment": "If you don't pay the overload cost of a spell with overload, that spell will have a single target. If you pay the overload cost, the spell won't have any targets."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "22ec98d2-0ac5-48a2-b48b-c6a98f35ecf0",
+      "source": "wotc",
+      "published_at": "2024-01-12",
+      "comment": "Because a spell with overload doesn't target when its overload cost is paid, it may affect permanents with hexproof or with protection from the appropriate color."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "22ec98d2-0ac5-48a2-b48b-c6a98f35ecf0",
+      "source": "wotc",
+      "published_at": "2024-01-12",
+      "comment": "To determine the total cost of a spell, start with the mana cost or alternative cost you're paying (such as an overload cost), add any cost increases, then apply any cost reductions. The mana value of the spell remains unchanged, no matter what the total cost to cast it was."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "22ec98d2-0ac5-48a2-b48b-c6a98f35ecf0",
+      "source": "wotc",
+      "published_at": "2024-01-12",
+      "comment": "If you are instructed to cast a spell with overload \"without paying its mana cost,\" you can't choose to pay its overload cost instead."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "22ec98d2-0ac5-48a2-b48b-c6a98f35ecf0",
+      "source": "wotc",
+      "published_at": "2021-06-18",
+      "comment": "A land \"is snow\" if it has the snow supertype."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "22ec98d2-0ac5-48a2-b48b-c6a98f35ecf0",
+      "source": "wotc",
+      "published_at": "2021-06-18",
+      "comment": "Break the Ice cares about what kind of mana could be produced by abilities of a land, even if that ability couldn't currently be activated. For example, a land with \"{T}: Add {C}\" is still a legal target even if it is currently tapped."
+    }
+  ],
+  "znr.cleansing_wildfire": [
+    {
+      "object": "ruling",
+      "oracle_id": "993b92f4-4160-4171-9e67-90dc935030fe",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If the target land is an illegal target by the time Cleansing Wildfire tries to resolve, the spell doesn\u2019t resolve. No player searches for a basic land card and you don\u2019t draw a card. If the target is legal but not destroyed (most likely because it has indestructible), its controller does search for a basic land card and you do draw a card."
+    }
+  ],
+  "thb.cling_to_dust": [
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "If the target card is an illegal target by the time Cling to Dust tries to resolve, the spell won\u2019t resolve. You won\u2019t gain 3 life or draw a card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "If the exiled card is a creature card that\u2019s also another card type (such as an enchantment creature), you gain 3 life. You don\u2019t also draw a card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "Cling to Dust can target one of the five cards you\u2019ll exile to pay its escape cost. In this case, the spell won\u2019t resolve."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "Escape\u2019s permission doesn\u2019t change when you may cast the spell from your graveyard."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "To determine the total cost of a spell, start with the mana cost or alternative cost you\u2019re paying (such as an escape cost), add any cost increases, then apply any cost reductions. The mana value of the spell remains unchanged, no matter what the total cost to cast it was and no matter whether an alternative cost was paid."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "After an escaped spell resolves, it returns to its owner\u2019s graveyard if it\u2019s not a permanent spell. If it is a permanent spell, it enters the battlefield and will return to its owner\u2019s graveyard if it dies later. Perhaps it will escape again\u2014good underworld security is so hard to come by these days."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "If a card has multiple abilities giving you permission to cast it, such as two escape abilities or an escape ability and a flashback ability, you choose which one to apply. The others have no effect."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "If you cast a spell with its escape permission, you can\u2019t choose to apply any other alternative costs or to cast it without paying its mana cost. If it has any additional costs, you must pay those."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "If a card with escape is put into your graveyard during your turn, you\u2019ll be able to cast it right away if it\u2019s legal to do so, before an opponent can take any actions."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+      "source": "wotc",
+      "published_at": "2020-01-24",
+      "comment": "Once you begin casting a spell with escape, it immediately moves to the stack. Players can\u2019t take any other actions until you\u2019re done casting the spell."
+    }
+  ],
+  "avr.cloudshift": [
+    {
+      "object": "ruling",
+      "oracle_id": "6879f5ce-7a1b-4606-bad1-885779b0d456",
+      "source": "wotc",
+      "published_at": "2018-03-16",
+      "comment": "The returned card won't be the target of any spells or abilities that targeted it before. Any spells that don't target, such as Akroma's Vengeance, will still affect it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6879f5ce-7a1b-4606-bad1-885779b0d456",
+      "source": "wotc",
+      "published_at": "2018-03-16",
+      "comment": "Once the exiled permanent returns, it's considered a new object with no relation to the object that it was. Auras attached to the exiled permanent will be put into their owners' graveyards. Equipment attached to the exiled permanent will become unattached and remain on the battlefield. Any counters on the exiled permanent will cease to exist."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6879f5ce-7a1b-4606-bad1-885779b0d456",
+      "source": "wotc",
+      "published_at": "2018-03-16",
+      "comment": "If a token is exiled this way, it will cease to exist and won't return to the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6879f5ce-7a1b-4606-bad1-885779b0d456",
+      "source": "wotc",
+      "published_at": "2018-03-16",
+      "comment": "When an effect returns the exiled card \"under your control,\" you control it indefinitely after that. In a multiplayer game, if a player leaves the game, all cards that player owns leave as well. If you leave the game, any creatures you control from Cloudshift's effect are exiled."
+    }
+  ],
+  "csp.commandeer": [
+    {
+      "object": "ruling",
+      "oracle_id": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+      "source": "wotc",
+      "published_at": "2007-02-01",
+      "comment": "If you Commandeer a spell for which buyback has been paid, the card returns to its owner's hand."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+      "source": "wotc",
+      "published_at": "2006-07-15",
+      "comment": "After Commandeer resolves, you control the targeted spell. Any instance of \"you\" in that spell's text now refers to you, \"an opponent\" refers to one of your opponents, and so on. The change of control happens before new targets are chosen, so any targeting restrictions such as \"target opponent\" or \"target creature you control\" are now made in reference to you, not the spell's original controller. You may either change those targets to be legal in reference to you, or, if those are the spell's only targets, the spell doesn't resolve for having illegal targets. When the spell resolves, any illegal targets are unaffected by it and you make all decisions the spell's effect calls for."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+      "source": "wotc",
+      "published_at": "2006-07-15",
+      "comment": "You may change any of the targeted spell's targets. If you change a target, you must choose a legal target for the spell. If you can't, you must leave the target the same (even if that target is now illegal)."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+      "source": "wotc",
+      "published_at": "2006-07-15",
+      "comment": "If the targeted spell has a triggered ability that copies it (for example, replicate or storm), the copies will be controlled by the player who cast that spell."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+      "source": "wotc",
+      "published_at": "2006-07-15",
+      "comment": "If you gain control of an instant or sorcery spell with Commandeer, it will still be put into its owner's graveyard when it resolves."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+      "source": "wotc",
+      "published_at": "2006-07-15",
+      "comment": "If you don't have two cards of the right color in your hand, you can't choose to cast the spell using the alternative cost."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+      "source": "wotc",
+      "published_at": "2006-07-15",
+      "comment": "You can't exile a card from your hand to pay for itself. At the time you would pay costs, that card is on the stack, not in your hand."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+      "source": "wotc",
+      "published_at": "2006-07-15",
+      "comment": "You may pay the alternative cost rather than the card's mana cost. Any additional costs are paid as normal."
+    }
+  ],
+  "chk.desperate_ritual": [
+    {
+      "object": "ruling",
+      "oracle_id": "3620ab8f-b693-4225-bb96-5ca3cb3fa465",
+      "source": "wotc",
+      "published_at": "2013-06-07",
+      "comment": "You reveal all cards you intend to splice at the same time. Each individual card can be spliced only once onto any one spell."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "3620ab8f-b693-4225-bb96-5ca3cb3fa465",
+      "source": "wotc",
+      "published_at": "2013-06-07",
+      "comment": "A card with a splice ability can\u2019t be spliced onto itself because the spell is on the stack (and not in your hand) when you reveal the cards you want to splice onto it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "3620ab8f-b693-4225-bb96-5ca3cb3fa465",
+      "source": "wotc",
+      "published_at": "2013-06-07",
+      "comment": "You choose all targets for the spell after revealing cards you want to splice, including any targets required by the text of any of those cards. You may choose a different target for each instance of the word \u201ctarget\u201d on the resulting spell."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "3620ab8f-b693-4225-bb96-5ca3cb3fa465",
+      "source": "wotc",
+      "published_at": "2013-06-07",
+      "comment": "If all of the spell\u2019s targets are illegal when the spell tries to resolve, it won\u2019t resolve and none of its effects will happen."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "3620ab8f-b693-4225-bb96-5ca3cb3fa465",
+      "source": "wotc",
+      "published_at": "2013-06-07",
+      "comment": "Desperate Ritual isn\u2019t a mana ability. When cast, it (or the spell it\u2019s spliced onto) goes on the stack like any spell and can be responded to."
+    }
+  ],
+  "bok.disrupting_shoal": [
+    {
+      "object": "ruling",
+      "oracle_id": "2912d93d-ed51-41ef-b64f-3cb6581c09e5",
+      "source": "wotc",
+      "published_at": "2018-12-07",
+      "comment": "If a card in your hand has {X} in its mana cost, X is considered to be 0."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2912d93d-ed51-41ef-b64f-3cb6581c09e5",
+      "source": "wotc",
+      "published_at": "2018-12-07",
+      "comment": "If a spell has {X} in its mana cost, include the value chosen for that X when determining the mana value of that spell, even if it was cast for an alternative cost and no mana was spent on X."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2912d93d-ed51-41ef-b64f-3cb6581c09e5",
+      "source": "wotc",
+      "published_at": "2005-02-01",
+      "comment": "Disrupting Shoal can target any spell, but does nothing unless that spell's mana value is X."
+    }
+  ],
+  "znr.emerias_call": [
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If an effect puts a double-faced card onto the battlefield, it enters with its front face up. If that front face can't be put onto the battlefield, it doesn't enter the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If an effect instructs a player to choose a card name, the name of either face may be chosen. If that effect or a linked ability refers to a spell with the chosen name being cast and/or a land with the chosen name being played, it considers only the chosen name, not the other face's name."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "In the Commander variant, a double-faced card's color identity is determined by the mana costs and mana symbols in the rules text of both faces combined. If either face has a color indicator or basic land type, those are also considered."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "Emeria's Call affects only creatures you control at the time it resolves. Creatures you begin to control later won't gain indestructible."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "There is a single triangle icon in the top left corner of the front face. There is a double triangle icon in the top left corner of the back face."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "To determine whether it is legal to play a modal double-faced card, consider only the characteristics of the face you're playing and ignore the other face's characteristics."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If an effect allows you to play a specific modal double-faced card, you may cast it as a spell or play it as a land, as determined by which face you choose to play. If an effect allows you to cast (rather than \"play\") a specific modal double-faced card, you can't play it as a land."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "If an effect allows you to play a land or cast a spell from among a group of cards, you may play or cast a modal double-faced card with any face that fits the criteria of that effect."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "The mana value of a modal double-faced card is based on the characteristics of the face that's being considered. On the stack and battlefield, consider whichever face is up. In all other zones, consider only the front face. This is different than how the mana value of a transforming double-faced card is determined."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "6ec2a242-9068-4ee2-8ac8-8341cc570f56",
+      "source": "wotc",
+      "published_at": "2020-09-25",
+      "comment": "A modal double-faced card can't be transformed or be put onto the battlefield transformed. Ignore any instruction to transform a modal double-faced card or to put one onto the battlefield transformed."
+    }
+  ],
+  "mid.faithful_mending": [
+    {
+      "object": "ruling",
+      "oracle_id": "b997a982-09e1-4ae1-a972-3c2e5f101e8c",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "You must still follow any timing restrictions and permissions, including those based on the card's type. For instance, you can cast a sorcery using flashback only when you could normally cast a sorcery."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b997a982-09e1-4ae1-a972-3c2e5f101e8c",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "You can cast a spell using flashback even if it was somehow put into your graveyard without having been cast."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b997a982-09e1-4ae1-a972-3c2e5f101e8c",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "A spell cast using flashback will always be exiled afterward, whether it resolves, is countered, or leaves the stack in some other way."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b997a982-09e1-4ae1-a972-3c2e5f101e8c",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "\"Flashback [cost]\" means \"You may cast this card from your graveyard if the resulting spell is an instant or sorcery spell by paying [cost] rather than paying its mana cost\" and \"If the flashback cost was paid, exile this card instead of putting it anywhere else any time it would leave the stack.\""
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b997a982-09e1-4ae1-a972-3c2e5f101e8c",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "To determine the total cost of a spell, start with the mana cost or alternative cost (such as a flashback cost) you're paying, add any cost increases, then apply any cost reductions. The mana value of the spell is determined only by its mana cost, no matter what the total cost to cast the spell was."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "b997a982-09e1-4ae1-a972-3c2e5f101e8c",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "If a card with flashback is put into your graveyard during your turn, you can cast it if it's legal to do so before any other player can take any actions."
+    }
+  ],
+  "mh2.inevitable_betrayal": [
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "If a card with no mana cost is given an alternative cost equal to its mana cost (by Snapcaster Mage, for example), that cost cannot be paid and the card cannot be cast this way."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "Suspend is a keyword that represents three abilities. The first is a static ability that allows you to exile the card from your hand with the specified number of time counters (the number before the dash) on it by paying its suspend cost (listed after the dash). The second is a triggered ability that removes a time counter from the suspended card at the beginning of each of your upkeeps. The third is a triggered ability that gives you the option to cast the card when the last time counter is removed."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "You can exile a card in your hand using suspend any time you could cast that card. Consider its card type, any effects that modify when you could cast it (such as flash) and any other effects that stop you from casting it (such as from Meddling Mage's ability) to determine if and when you can do this. Whether you could actually complete all steps in casting the card is irrelevant. For example, you can exile a card with suspend that has no mana cost or that requires a target even if no legal targets are available at that time."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "Cards exiled with suspend are exiled face up."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "Exiling a card with suspend isn't casting that card. This action doesn't use the stack and can't be responded to."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "If the spell requires any targets, those targets are chosen when the spell is finally cast, not when it's exiled."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "If an effect refers to a \"suspended card,\" that means a card that (1) has suspend, (2) is in exile, and (3) has one or more time counters on it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "If the first triggered ability of suspend (the one that removes time counters) is countered, no time counter is removed. The ability will trigger again at the beginning of the card's owner's next upkeep."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "When the last time counter is removed, the second triggered ability of suspend (the one that lets you cast the card) triggers. It doesn't matter why the last time counter was removed or what effect removed it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "If the second triggered ability is countered, the card can't be cast. It remains exiled with no time counters on it, and it's no longer suspended."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "Due to a recent rules change to suspend, you are no longer required to cast the suspended card as the second triggered ability of suspend resolves. Instead, as the second triggered ability resolves, you may cast the card. Timing permissions based on the card's type are ignored. If you don't cast the card, it remains exiled with no time counters on it, and it's no longer suspended."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "If you cast a card \"without paying its mana cost,\" such as with suspend, you can't choose to cast it for any alternative costs. You can, however, pay additional costs. If the card has any mandatory additional costs, you must pay those if you want to cast the card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "If the card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "The mana value of a spell cast without paying its mana cost is determined by its mana cost, even though that cost wasn't paid."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2024-02-02",
+      "comment": "A card with no mana cost can't be cast normally; you'll need a way to cast it for an alternative cost or without paying its mana cost, such as by suspending it."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "aa5e9269-b1db-4bf0-a548-24f999f60e44",
+      "source": "wotc",
+      "published_at": "2021-06-18",
+      "comment": "You may fail to find a creature card in your opponent's library. This may be because they don't have any creature cards, or it may be because you simply don't like any of the creature cards they do have."
+    }
+  ],
+  "eld.irencrag_feat": [
+    {
+      "object": "ruling",
+      "oracle_id": "2d550e17-7340-4b11-8b25-1d4f1a58f82f",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "Irencrag Feat's effect doesn't care how many spells you've cast so far in the turn. You can cast only one more."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2d550e17-7340-4b11-8b25-1d4f1a58f82f",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "Irencrag Feat's effect doesn't allow you to cast any spell you couldn't otherwise cast. For example, if an effect says you can't cast more than one spell each turn, Irencrag Feat won't let you cast a second."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2d550e17-7340-4b11-8b25-1d4f1a58f82f",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "If an effect allows or instructs you to cast another spell after you cast one more, you can't do so. The restriction of Irencrag Feat takes precedence over that permission."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2d550e17-7340-4b11-8b25-1d4f1a58f82f",
+      "source": "wotc",
+      "published_at": "2019-10-04",
+      "comment": "Irencrag Feat's effect doesn't stop you from activating any abilities or from playing lands."
+    }
+  ],
+  "mh3.kozileks_command": [
+    {
+      "object": "ruling",
+      "oracle_id": "2f2c549d-0293-4b9d-b9a8-ff392800f3a5",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If all of Kozilek's Command's targets are illegal as it tries to resolve, it will do nothing. If at least one target is still legal, it will resolve and do as much as it can."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2f2c549d-0293-4b9d-b9a8-ff392800f3a5",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If a creature has {X} in its mana cost, X is 0 when determining its mana value."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2f2c549d-0293-4b9d-b9a8-ff392800f3a5",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "Kindred is a card type that allows noncreature cards to have creature types. For example, Echoes of Eternity is an Eldrazi (although not a creature) while on the battlefield and an Eldrazi card (although not a creature card) in zones other than the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2f2c549d-0293-4b9d-b9a8-ff392800f3a5",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "While it appears only on cards that already have other card types, kindred is a card type and will be counted by effects that refer to the number of card types among cards in a zone."
+    }
+  ],
+  "chk.lava_spike": [
+    {
+      "object": "ruling",
+      "oracle_id": "2837888c-bfa8-4955-9334-0605ad409f7e",
+      "source": "wotc",
+      "published_at": "2021-03-19",
+      "comment": "Arcane is a spell subtype that has no inherent rules meaning. It may be referenced by effects from other cards."
+    }
+  ],
+  "mh3.legion_leadership": [
+    {
+      "object": "ruling",
+      "oracle_id": "ad225ec2-ff3a-48f6-81a7-dfdd1b75e1f7",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "To double a creature's power, that creature gets +X/+0, where X is that creature's power when Legion Leadership resolves."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad225ec2-ff3a-48f6-81a7-dfdd1b75e1f7",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "To determine whether it is legal to play a modal double-faced card, consider only the characteristics of the face you're playing and ignore the other face's characteristics. For example, if an effect stops you from casting creature spells, you can't cast Disciple of Freyalise, but you can still play Garden of Freyalise."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad225ec2-ff3a-48f6-81a7-dfdd1b75e1f7",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If an effect allows you to play a specific modal double-faced card, you may cast it as a spell or play it as a land, as determined by which face you choose to play. If an effect allows you to cast (rather than \"play\") a specific modal double-faced card, you can't play it as a land."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad225ec2-ff3a-48f6-81a7-dfdd1b75e1f7",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If an effect allows you to play a land or cast a spell from among a group of cards, you may play or cast a modal double-faced card with any face that fits the criteria of that effect. For example, if an effect allows you to play lands from your graveyard, you can play Garden of Freyalise, but you can't cast Disciple of Freyalise."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad225ec2-ff3a-48f6-81a7-dfdd1b75e1f7",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "If an effect allows you to put a card with particular characteristics onto the battlefield without instructing you to play or cast it, you consider only the characteristics of a modal double-faced card's front face to see if that card qualifies. If it does, it enters the battlefield with its front face up. For example, if an effect allows you to put a creature card from your graveyard onto the battlefield, you can put Disciple of Freyalise onto the battlefield. However, an effect that lets you return a land card from your graveyard to your hand won't let you return Garden of Freyalise to your hand, as that card has only its front face's characteristics while in the graveyard."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad225ec2-ff3a-48f6-81a7-dfdd1b75e1f7",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "The mana value of a modal double-faced card is based on the characteristics of the face that's being considered. On the stack or the battlefield, consider whichever face is up. In all other zones, consider only the front face. This is different than how the mana value of a transforming double-faced card is determined."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "ad225ec2-ff3a-48f6-81a7-dfdd1b75e1f7",
+      "source": "wotc",
+      "published_at": "2024-06-07",
+      "comment": "A modal double-faced card can't be transformed or be put onto the battlefield transformed. Ignore any instruction to transform a modal double-faced card or to put one onto the battlefield transformed."
+    }
+  ],
+  "kld.madcap_experiment": [
+    {
+      "object": "ruling",
+      "oracle_id": "684e2237-b860-45bf-a053-a02cc7ed1527",
+      "source": "wotc",
+      "published_at": "2016-09-20",
+      "comment": "The number of cards revealed this way includes the artifact card you put onto the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "684e2237-b860-45bf-a053-a02cc7ed1527",
+      "source": "wotc",
+      "published_at": "2016-09-20",
+      "comment": "Once Madcap Experiment begins resolving, no player may take any actions other than those specified by Madcap Experiment until it's done resolving."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "684e2237-b860-45bf-a053-a02cc7ed1527",
+      "source": "wotc",
+      "published_at": "2016-09-20",
+      "comment": "Any abilities that trigger as the artifact enters the battlefield aren't put onto the stack until Madcap Experiment is done resolving."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "684e2237-b860-45bf-a053-a02cc7ed1527",
+      "source": "wotc",
+      "published_at": "2016-09-20",
+      "comment": "If you don't reveal an artifact card, you'll randomize your library and be dealt damage equal to the number of cards in your library."
+    }
+  ],
+  "neo.march_of_reckless_joy": [
+    {
+      "object": "ruling",
+      "oracle_id": "3b3ecaf2-7e95-4b62-9bc0-a61985508808",
+      "source": "wotc",
+      "published_at": "2022-02-18",
+      "comment": "You choose which cards that you are playing from exile as you play them, not as March of Reckless Joy is resolving."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "3b3ecaf2-7e95-4b62-9bc0-a61985508808",
+      "source": "wotc",
+      "published_at": "2022-02-18",
+      "comment": "You may exile more cards than necessary for March of Reckless Joy's first ability, but you can't reduce the mana it costs to less than {R} this way."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "3b3ecaf2-7e95-4b62-9bc0-a61985508808",
+      "source": "wotc",
+      "published_at": "2022-02-18",
+      "comment": "The mana value of March of Reckless Joy while it's on the stack is the value chosen for X plus 1, no matter how much mana you actually paid to cast it."
+    }
+  ],
+  "nph.marrow_shards": [
+    {
+      "object": "ruling",
+      "oracle_id": "be2ae8dc-afae-4bcf-8a97-08a2764d1148",
+      "source": "wotc",
+      "published_at": "2011-06-01",
+      "comment": "A card with Phyrexian mana symbols in its mana cost is each color that appears in that mana cost, regardless of how that cost may have been paid."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be2ae8dc-afae-4bcf-8a97-08a2764d1148",
+      "source": "wotc",
+      "published_at": "2011-06-01",
+      "comment": "To calculate the mana value of a card with Phyrexian mana symbols in its cost, count each Phyrexian mana symbol as 1."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be2ae8dc-afae-4bcf-8a97-08a2764d1148",
+      "source": "wotc",
+      "published_at": "2011-06-01",
+      "comment": "As you cast a spell or activate an activated ability with one or more Phyrexian mana symbols in its cost, you choose how to pay for each Phyrexian mana symbol at the same time you would choose modes or choose a value for X."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be2ae8dc-afae-4bcf-8a97-08a2764d1148",
+      "source": "wotc",
+      "published_at": "2011-06-01",
+      "comment": "If you're at 1 life or less, you can't pay 2 life."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be2ae8dc-afae-4bcf-8a97-08a2764d1148",
+      "source": "wotc",
+      "published_at": "2011-06-01",
+      "comment": "Phyrexian mana is not a new color. Players can't produce Phyrexian mana."
+    }
+  ],
+  "usg.meltdown": [],
+  "aer.metallic_rebuke": [
+    {
+      "object": "ruling",
+      "oracle_id": "c4920e95-a6fc-4373-a0d6-244f51851364",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "When calculating a spell's total cost, include any alternative costs, additional costs, or anything else that increases or reduces the cost to cast the spell. Improvise applies after the total cost is calculated."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "c4920e95-a6fc-4373-a0d6-244f51851364",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "Improvise doesn't change a spell's mana cost or mana value."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "c4920e95-a6fc-4373-a0d6-244f51851364",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "Improvise can't pay for {U} in Metallic Rebuke's total cost."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "c4920e95-a6fc-4373-a0d6-244f51851364",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "If an artifact you control has a mana ability with {T} in the cost, activating that ability while casting a spell with improvise will result in the artifact being tapped when you pay the spell's costs. You won't be able to tap it again for improvise. Similarly, if you sacrifice an artifact to activate a mana ability while casting a spell with improvise, that artifact won't be on the battlefield when you pay the spell's costs, so you won't be able to tap it for improvise."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "c4920e95-a6fc-4373-a0d6-244f51851364",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "Tapping an artifact won't cause its abilities to stop applying unless those abilities say so."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "c4920e95-a6fc-4373-a0d6-244f51851364",
+      "source": "wotc",
+      "published_at": "2020-08-07",
+      "comment": "Equipment attached to a creature doesn't become tapped when that creature becomes tapped, and tapping that Equipment doesn't cause the creature to become tapped."
+    }
+  ],
+  "mrd.molten_rain": [
+    {
+      "object": "ruling",
+      "oracle_id": "e9774695-b2f1-4014-8504-04b2339be568",
+      "source": "wotc",
+      "published_at": "2021-03-19",
+      "comment": "If the target land is an illegal target by the time Molten Rain tries to resolve, the spell doesn't resolve. No player is dealt 2 damage. If the target is legal but not destroyed (most likely because it has indestructible), its controller is dealt 2 damage."
+    }
+  ],
+  "mid.otherworldly_gaze": [
+    {
+      "object": "ruling",
+      "oracle_id": "be668c2d-71ea-4346-8980-1fbf5e4cbed3",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "If a card with flashback is put into your graveyard during your turn, you can cast it if it's legal to do so before any other player can take any actions."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be668c2d-71ea-4346-8980-1fbf5e4cbed3",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "You can cast a spell using flashback even if it was somehow put into your graveyard without having been cast."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be668c2d-71ea-4346-8980-1fbf5e4cbed3",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "\"Flashback [cost]\" means \"You may cast this card from your graveyard if the resulting spell is an instant or sorcery spell by paying [cost] rather than paying its mana cost\" and \"If the flashback cost was paid, exile this card instead of putting it anywhere else any time it would leave the stack.\""
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be668c2d-71ea-4346-8980-1fbf5e4cbed3",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "To determine the total cost of a spell, start with the mana cost or alternative cost (such as a flashback cost) you're paying, add any cost increases, then apply any cost reductions. The mana value of the spell is determined only by its mana cost, no matter what the total cost to cast the spell was."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be668c2d-71ea-4346-8980-1fbf5e4cbed3",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "You must still follow any timing restrictions and permissions, including those based on the card's type. For instance, you can cast a sorcery using flashback only when you could normally cast a sorcery."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be668c2d-71ea-4346-8980-1fbf5e4cbed3",
+      "source": "wotc",
+      "published_at": "2025-06-06",
+      "comment": "A spell cast using flashback will always be exiled afterward, whether it resolves, is countered, or leaves the stack in some other way."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "be668c2d-71ea-4346-8980-1fbf5e4cbed3",
+      "source": "wotc",
+      "published_at": "2024-01-12",
+      "comment": "When you surveil, you may put all the cards you look at back on top of your library, you may put all of those cards into your graveyard, or you may put some of those cards on top and the rest of them into your graveyard."
+    }
+  ]
+}
