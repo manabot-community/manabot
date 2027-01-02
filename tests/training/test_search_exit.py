@@ -4,7 +4,7 @@ from contextlib import closing, nullcontext
 from copy import deepcopy
 from dataclasses import replace
 from functools import partial
-from itertools import islice
+from itertools import batched, groupby, islice
 from math import ceil
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -1323,15 +1323,26 @@ def test_distillation_preserves_fitted_critic_and_freeze_is_actor_only() -> None
         collection = exit_loop.collect_search_targets(
             ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
         )
-        # Separate late-game decisions for both outcomes, with planted search
-        # improvements to put pressure on the shared features.
-        rows = [
-            t
-            for outcome in (-1, 1)
-            for t in [t for t in collection.targets if t.outcome == outcome][-16:]
-        ]
-        train = [_override(t) for t in rows[::2]]
-        held_out = rows[1::2]
+
+        # Match the held-out decisions by turn and seat. Alternating across
+        # turns can put a different mix of game states in each half when a
+        # catalog change shifts the initial policy and its self-play games.
+        def turn(target: SearchTarget):
+            row = target.observation
+            return row.turn_number, row.viewer, target.outcome
+
+        pairs = {-1: [], 1: []}
+        for (_, _, outcome), decisions in groupby(collection.targets, turn):
+            if outcome in pairs:
+                pairs[outcome].extend(
+                    pair for pair in batched(decisions, 2) if len(pair) == 2
+                )
+        train, held_out = [], []
+        for late in pairs.values():
+            assert len(late) >= 8
+            for first, second in late[-8:]:
+                train.append(_override(first))
+                held_out.append(second)
 
         def batch(targets):
             inputs = PolicyRows(

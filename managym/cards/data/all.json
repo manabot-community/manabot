@@ -1,5 +1,24 @@
 [
   {
+    "key": "all.elvish_spirit_guide",
+    "scryfall_id": "5b94f37f-ebdf-4b79-a615-58331d27cf4e",
+    "name": "Elvish Spirit Guide",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Hand",
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{G}"}]
+      }
+    ],
+    "text_box": "Exile this card from your hand: Add {G}."
+  },
+  {
     "key": "all.false_demise",
     "scryfall_id": "69773e2b-bfee-449d-b8e8-5646442f5487",
     "name": "False Demise",

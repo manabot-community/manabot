@@ -2488,6 +2488,19 @@ of a producer share an offer.
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.
+
+With [Squandered Resources](../docs/engine.md#mana-from-a-sacrificed-land)
+and one untapped Forest, you can cast Leaf-Crowned Visionary for `{G}{G}`.
+Tap the Forest for `{G}`, then sacrifice it for the second `{G}`. Automatic
+payment can do both. Manual payment offers only land and mana choices that
+let you finish the spell.
+
+Now try the same spell with two tapped lands, a Forest and a Reflecting
+Pool, and no other mana. You must sacrifice the Pool first to get `{G}`
+while it can still see the Forest. Sacrificing the Forest first would
+leave the Pool unable to produce mana, so manual payment omits that choice.
+With two tapped Forests, either can go first.
+
 An activation that requires a sacrifice accounts for waterbend when offering
 the ability and each sacrifice or mana alternative.
 Fiend Artisan offers an X only if the player can pay the mana and still
@@ -2756,13 +2769,13 @@ from another offer set raises `managym.AgentError` and returns no plan.
 | --- | --- |
 | `exact` | `sources` is the plan, in tapping order; empty when the cost is zero or the pool covers it. `pool_after_production` is always present. `pool_after_spending` is present only when every unit spend is forced. |
 | `needs_choice` | X, an optional, alternative or additional cost, an open target, or a triggered bonus mana choice on the hovered tap can still change the cost or output, or mana alone cannot pay a cost that life, taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
-| `unavailable` | Automatic payment cannot fund the cost; only activated mana abilities could. |
+| `unavailable` | The preview has no plan using only taps and pooled mana. Auto can still pay with other mana abilities, such as sacrificing a land to Squandered Resources. |
 | `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend, paying 2 life for a pip, and activating a mana ability (whether it has a color choice or its own fee). |
 
 The preview reads the cost as the payment owes it (`Payment.owed`). While a
 sacrifice, discard, exile, forage or counter removal is still the payer's to
-choose, the state is `needs_choice`; once those are paid and only mana is owed,
-the plan is exact. The preview is a forecast only: what is committed to the
+choose, the state is `needs_choice`. Once those are paid, the preview can
+show an exact plan if taps and pooled mana suffice. What is committed to the
 cost is a fact of the pending decision, `decision_context.paid`, one phrase per
 contribution in the order committed ("Gray Ogre will tap when you finish") with
 the current object. Same-name reserved creatures include the board number from

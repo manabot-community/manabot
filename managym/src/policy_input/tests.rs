@@ -17060,6 +17060,50 @@ fn damage_life_loss_order_replays_distinct_modifiers() {
 }
 
 #[test]
+fn squandered_resources_projects_only_the_payable_frozen_mode_to_the_payer() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Squandered Resources",
+        "Tropical Island",
+        "Forest",
+        "Leaf-Crowned Visionary",
+    ]);
+    game.mana_payment[0] = ManaPayment::Manual;
+    let [resources, dual, forest] = ["Squandered Resources", "Tropical Island", "Forest"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    for land in [dual, forest] {
+        game.state.permanents[land].as_mut().unwrap().tapped = true;
+    }
+    let object = game.permanent_object(dual).unwrap();
+    hand_card(&mut game, player, "Leaf-Crowned Visionary");
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == resources),
+    );
+    step_offer(&mut game, |a| *a == Action::SelectCard { player, object });
+    assert!(game.permanent_object(dual).is_none());
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [Action::ChooseMode { player, mode: 1 }]
+    );
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        let mut choices = offers(&input);
+        let green = choices.next().unwrap();
+        assert_eq!(green.offered, Some(0));
+        assert_eq!(green.literal, program(&Mana::parse("G")).unwrap());
+        assert!(choices.next().is_none());
+        let waiting = project_for_player(&game, PlayerId(1), 64, frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert_eq!(offers(&waiting).count(), 0);
+    }
+}
+
+#[test]
 fn wear_tear_fused_offer_and_target_slots_follow_the_announcement() {
     use crate::flow::decision::{CastOffer, OfferedCards};
     use SpellProfile::{SplitFused, SplitLeft, SplitRight};
