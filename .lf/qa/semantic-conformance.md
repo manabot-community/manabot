@@ -22,6 +22,12 @@ Read when the change touches `conformance/`, its record/verify scripts, the `sem
   seed and cap and a normal timeout. For a `start.post_counters` replay probe,
   add a counter entry with `jq`. An absent permanent name must fail during
   setup, and a paired `reference` receipt with counters must be refused.
+- A full debug `--sets all` outlasts a 5 min bound: run four set files at a
+  time, then rerun timed-out groups one set at a time. Put `perl`'s alarm
+  inside `/usr/bin/time`, or the alarm orphans the CLI.
+- To tell a probe or engine change from an old failure, copy the binary aside,
+  build the other arm, and compare the same `--cards` with both copies. The
+  last build stays in `target/debug`.
 - A reused `--failure-dir` keeps receipts from earlier runs. Trust the report's
   `failures` list, not the directory listing.
 - `check --root conformance/semantic-kernel-w17-v6` and
