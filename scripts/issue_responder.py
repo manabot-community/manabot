@@ -55,6 +55,8 @@ QUIET_WINDOW_SECONDS = int(os.environ.get("MANABOT_RELEASE_QUIET_SECONDS", "120"
 
 ACK_MARKER = "<!-- manabot-issue-responder:ack -->"
 RELEASED_MARKER_PREFIX = "<!-- manabot-issue-responder:released:"
+INTERNAL_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+AUTOMATED_LABELS = frozenset({"nightly-failure"})
 
 
 def _find_bin(env_name: str, name: str, fallbacks: tuple[str, ...]) -> str:
@@ -360,6 +362,26 @@ def work_has_stopped_without_merge(work_data: dict[str, Any]) -> tuple[bool, str
     return False, ""
 
 
+def is_automated_issue(issue: dict[str, Any]) -> bool:
+    user = issue.get("user") or {}
+    login = str(user.get("login") or "").lower()
+    if str(user.get("type") or "").lower() == "bot" or login.endswith("[bot]"):
+        return True
+    labels = issue.get("labels") or []
+    for label in labels:
+        name = label.get("name") if isinstance(label, dict) else str(label)
+        if str(name or "").lower() in AUTOMATED_LABELS:
+            return True
+    return False
+
+
+def should_reply_to_issue(issue: dict[str, Any]) -> bool:
+    if is_automated_issue(issue):
+        return False
+    association = str(issue.get("author_association") or "").upper()
+    return association not in INTERNAL_ASSOCIATIONS
+
+
 def handle_new_issues(
     state: dict[str, Any],
     issues: list[dict[str, Any]],
@@ -374,18 +396,23 @@ def handle_new_issues(
             continue
         log(f"discovered new open issue #{num}: {issue.get('title', '')}")
 
-        ack_body = (
-            "Thanks for reporting this — we've logged it and started an automated investigation.\n\n"
-            "If you haven't already, adding your `managym` version, the step that looked wrong, "
-            "and a replay JSON (`env.snapshot().to_replay_json()` in Python, "
-            "`match.exportReplayJson()` in Pitfight WASM, or the Academy trace file) helps us "
-            "reproduce and turn it into a regression test.\n\n"
-            f"{ACK_MARKER}"
-        )
-        if not issue_has_comment_marker(num, ACK_MARKER):
-            post_issue_comment(num, ack_body, dry_run=dry_run)
+        reply = should_reply_to_issue(issue)
+        release = not is_automated_issue(issue)
+        if reply:
+            ack_body = (
+                "Thanks for reporting this — we've logged it and started an automated investigation.\n\n"
+                "If you haven't already, adding your `managym` version, the step that looked wrong, "
+                "and a replay JSON (`env.snapshot().to_replay_json()` in Python, "
+                "`match.exportReplayJson()` in Pitfight WASM, or the Academy trace file) helps us "
+                "reproduce and turn it into a regression test.\n\n"
+                f"{ACK_MARKER}"
+            )
+            if not issue_has_comment_marker(num, ACK_MARKER):
+                post_issue_comment(num, ack_body, dry_run=dry_run)
+            else:
+                log(f"issue #{num} already has ack marker; skipping duplicate reply")
         else:
-            log(f"issue #{num} already has ack marker; skipping duplicate reply")
+            log(f"skipping ack reply on internal/automated issue #{num}")
 
         work_id = create_and_start_fix_task(issue, dry_run=dry_run)
         log(f"launched fix Task {work_id} for issue #{num}")
@@ -395,6 +422,8 @@ def handle_new_issues(
             "url": issue.get("html_url"),
             "status": "fixing",
             "work_id": work_id,
+            "reply": reply,
+            "release": release,
             "created_at": now,
             "merged_at": None,
             "pr_url": None,
@@ -422,7 +451,9 @@ def advance_fixing_issues(state: dict[str, Any], *, dry_run: bool) -> None:
         merged, pr_url = work_pr_merged(work_data)
         if merged:
             log(f"issue #{key} fix Task {work_id} merged ({pr_url or 'done'})")
-            info["status"] = "fixed_pending_release"
+            info["status"] = (
+                "fixed_pending_release" if info.get("release", True) else "fixed_no_release"
+            )
             info["merged_at"] = now
             info["pr_url"] = pr_url
             changed = True
@@ -593,7 +624,9 @@ def advance_release(state: dict[str, Any], *, dry_run: bool) -> None:
             if info.get("status") == "fixed_pending_release"
         )
         fixing = [
-            int(k) for k, info in state["issues"].items() if info.get("status") == "fixing"
+            int(k)
+            for k, info in state["issues"].items()
+            if info.get("status") == "fixing" and info.get("release", True)
         ]
         if not pending or fixing:
             return
@@ -659,7 +692,9 @@ def advance_release(state: dict[str, Any], *, dry_run: bool) -> None:
         log(f"release {tag} is live at {release_url}; notifying issues {rel['issue_numbers']}")
         marker = f"{RELEASED_MARKER_PREFIX}{tag} -->"
         for num in rel["issue_numbers"]:
-            if not issue_has_comment_marker(num, marker):
+            info = state["issues"].get(str(num))
+            should_reply = True if info is None else bool(info.get("reply", True))
+            if should_reply and not issue_has_comment_marker(num, marker):
                 body = (
                     f"This fix is now released in `{tag}`: {release_url}\n\n"
                     "Upgrade with:\n"
@@ -670,7 +705,6 @@ def advance_release(state: dict[str, Any], *, dry_run: bool) -> None:
                 )
                 post_issue_comment(num, body, dry_run=dry_run)
             close_issue_if_open(num, dry_run=dry_run)
-            info = state["issues"].get(str(num))
             if info is not None:
                 info["status"] = "released"
                 info["released_in"] = tag
