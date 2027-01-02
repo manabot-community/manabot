@@ -5581,6 +5581,9 @@ impl Game {
                                 super::decision::SelectionOrigin::OutsideGame
                             }
                             _ if searches_both => super::decision::SelectionOrigin::OutsideGame,
+                            ObjectSelector::TappedThisWay => {
+                                super::decision::SelectionOrigin::TappedThisWay
+                            }
                             ObjectSelector::CardsThisWay => {
                                 super::decision::SelectionOrigin::Milled
                             }

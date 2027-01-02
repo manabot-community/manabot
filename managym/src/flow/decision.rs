@@ -1573,6 +1573,8 @@ pub enum SelectionOrigin {
     /// CR 502.3: the active player chooses which permanents untap under an
     /// untap limit (Winter Orb).
     UntapLimit,
+    /// Each object is individually referenced by the preceding tap instruction.
+    TappedThisWay,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

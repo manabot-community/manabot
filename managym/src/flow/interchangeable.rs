@@ -2340,7 +2340,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 }
             }
             Decision::SelectObjects {
-                origin: _,
+                origin,
                 player: _,
                 from: _,
                 pool,
@@ -2363,7 +2363,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                         self.mark_object(object);
                     }
                 }
-                if !is_current
+                // The pool now holds the individual references from the tap instruction.
+                if *origin == super::decision::SelectionOrigin::TappedThisWay
+                    || !is_current
                     || self
                         .visible
                         .is_some_and(|view| view.hides_search_picks(decision))
