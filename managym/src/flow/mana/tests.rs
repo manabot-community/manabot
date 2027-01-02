@@ -2890,6 +2890,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Grove of the Burnwillows",
             "Temple of Cyclical Time",
             "Rubble Rouser",
+            "Shivan Reef",
             "Strixhaven Stadium",
             "Talisman of Conviction",
             "Talisman of Creativity",

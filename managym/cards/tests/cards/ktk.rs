@@ -1335,3 +1335,67 @@ fn defiant_strike_with_an_illegal_target_does_not_draw() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library);
 }
+
+#[test]
+fn stubborn_denial_cannot_target_a_creature_spell() {
+    use crate::support::{game::move_to_hand, play::castable};
+
+    let mut s = five_color_setup(&["Gray Ogre", "Stubborn Denial"]);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let denial = move_to_hand(&mut s, "Stubborn Denial");
+    assert!(!castable(&mut s, denial));
+}
+
+#[test]
+fn stubborn_denial_checks_ferocious_on_resolution_before_offering_payment() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{pay_rest, resolve_top},
+    };
+    use managym::{agent::action::ActionType, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Sol Ring",
+        "Stubborn Denial",
+        "Craw Wurm",
+        "Llanowar Elves",
+        "Giant Growth",
+    ]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let denial = force_new_card_in_hand(&mut s, 1, "Stubborn Denial");
+    cast(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    let ring = top_spell(&s).object;
+    s.set_player_mana_pool(0, "1");
+    s.pass_priority();
+    cast_card(&mut s, denial);
+    assert!(s.choose_target(Target::StackSpell(ring)));
+    pay_rest(&mut s);
+
+    // Only the Denial controller's creatures count. The Ring controller can pay.
+    let mut ordinary = s.clone();
+    resolve_top(&mut ordinary);
+    assert_eq!(ordinary.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(ordinary.action_space().player, Some(PlayerId(0)));
+    let mut declined = ordinary.clone();
+    assert!(declined.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, ring), Some(ZoneType::Graveyard));
+    assert!(ordinary.take_action_by_type(ActionType::PayCost));
+    settle(&mut ordinary);
+    assert_eq!(zone_of(&ordinary, ring), Some(ZoneType::Battlefield));
+    assert_eq!(ordinary.game().state.players[0].mana_pool.total(), 0);
+
+    // A response brings the Elves to exactly four power.
+    let growth = force_new_card_in_hand(&mut s, 1, "Giant Growth");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(elves).power, 4);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}

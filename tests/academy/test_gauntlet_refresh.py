@@ -27,6 +27,19 @@ def test_frozen_results_rebuild_pack_offline(
         assert deck.archetype == tournament_decks.archetype(deck.format, deck.main)
 
 
+def test_gauntlet_keeps_both_formats_of_izzet_spellementals() -> None:
+    decks = {
+        deck["format"]: deck
+        for deck in json.loads(PACK.read_bytes())
+        if deck["archetype"] == "Izzet Spellementals"
+    }
+    assert set(decks) == {"Standard", "Pioneer"}
+    lines = decks["Pioneer"]["lines"]
+    main = lines[: lines.index("Sideboard")]
+    assert "1 Shivan Reef" in main
+    assert "4 Stubborn Denial" in main
+
+
 def _event(fmt: str, slug: str, day: str) -> str:
     def card(name: str, qty: int) -> dict:
         return {"qty": str(qty), "card_attributes": {"card_name": name}}

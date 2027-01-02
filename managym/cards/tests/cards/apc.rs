@@ -350,3 +350,29 @@ mod pernicious_deed {
         );
     }
 }
+
+#[test]
+fn shivan_reef_deals_damage_only_for_colored_mana_during_payment() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{tapped, top_spell},
+        play::{cast, pay_rest, play_land},
+    };
+    use managym::state::mana::Mana;
+
+    for (spell, mana, life) in [
+        ("Sol Ring", "C", 20),
+        ("Spectral Sailor", "U", 19),
+        ("Raging Goblin", "R", 19),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Shivan Reef", spell]);
+        let reef = play_land(&mut s, "Shivan Reef");
+        assert!(s.game().characteristics(reef).colors.is_empty());
+        cast(&mut s, spell);
+        pay_rest(&mut s);
+        assert!(tapped(&s, reef));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(mana).mana);
+        s.assert_life(0, life);
+    }
+}

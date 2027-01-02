@@ -537,6 +537,48 @@
     "text_box": "Trample\nWhen this creature enters, each opponent loses 3 life and you gain 3 life."
   },
   {
+    "key": "ktk.stubborn_denial",
+    "scryfall_id": "6f8626c4-306f-4e9d-8840-2bb73fe87e87",
+    "name": "Stubborn Denial",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Stack"], "none_of": [{"card_type": "Creature"}]},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "min_power": 4,
+                "card_type": "Creature"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [{"effect": "Counter", "what": {"ClauseTarget": 0}}],
+        "otherwise": [
+          {"effect": "CounterUnlessPays", "what": {"ClauseTarget": 0}, "cost": {"Mana": "{1}"}}
+        ]
+      }
+    ],
+    "text_box": "Counter target noncreature spell unless its controller pays {1}.\nFerocious — If you control a creature with power 4 or greater, counter that spell instead."
+  },
+  {
     "key": "ktk.swiftwater_cliffs",
     "scryfall_id": "e782d005-a563-4738-978a-73a3465de78f",
     "name": "Swiftwater Cliffs",
