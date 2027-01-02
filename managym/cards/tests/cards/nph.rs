@@ -1261,3 +1261,44 @@ fn whipflare_damages_each_nonartifact_creature_and_spares_artifact_creatures() {
         0
     );
 }
+
+/// Surgical Extraction targets a card in the opponent's graveyard; the search
+/// is of that card's owner (CR 108.3), not the caster, and exiles the chosen
+/// copies from hand and library too.
+mod surgical_extraction {
+    use crate::support::{
+        game::{
+            five_color_unfunded_setup, force_new_card_in_hand, move_from_library,
+            plant_in_graveyard,
+        },
+        inspect::{library_card, zone_of},
+        play::{cast_card, choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    #[test]
+    fn searches_the_targets_owner_and_exiles_copies_from_every_zone() {
+        let mut s = five_color_unfunded_setup(&["Surgical Extraction", "Hill Giant", "Gray Ogre"]);
+        let in_graveyard = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        let in_library = library_card(&s, 1, "Hill Giant");
+        s.set_player_mana_pool(0, "B");
+        let spell = force_new_card_in_hand(&mut s, 0, "Surgical Extraction");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(in_graveyard)));
+        crate::support::play::pay_rest(&mut s);
+        // Resolve: the copies are offered one at a time, then declined.
+        crate::support::play::resolve_top(&mut s);
+        select_card(&mut s, in_graveyard);
+        select_card(&mut s, in_hand);
+        select_card(&mut s, in_library);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        for card in [in_graveyard, in_hand, in_library] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+}

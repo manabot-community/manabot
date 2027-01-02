@@ -3546,6 +3546,9 @@ impl Game {
                         .state
                         .live(object)
                         .map(|object| self.state[object].owner),
+                    Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                        self.object_owner(object)
+                    }
                     _ => None,
                 })
             }
