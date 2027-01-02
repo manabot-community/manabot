@@ -1262,7 +1262,8 @@ fn marrow_shards_damages_only_attackers() {
     cast_card(&mut s, shards);
     pay_rest(&mut s);
     settle(&mut s);
-    let damage = |s: &crate::support::game::Scenario, p: managym::state::game_object::PermanentId| {
+    let damage = |s: &crate::support::game::Scenario,
+                  p: managym::state::game_object::PermanentId| {
         s.game().state.permanents[p].as_ref().unwrap().damage
     };
     assert_eq!(damage(&s, attacker), 1);

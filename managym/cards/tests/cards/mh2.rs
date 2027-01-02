@@ -5223,7 +5223,9 @@ fn inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_li
     s.set_player_mana_pool(0, "1UU");
     s.game_mut().scenario_refresh_priority().unwrap();
     let actions = &s.action_space().actions;
-    assert!(!actions.iter().any(|a| matches!(a, Action::CastSpell { .. })));
+    assert!(!actions
+        .iter()
+        .any(|a| matches!(a, Action::CastSpell { .. })));
     let index = actions
         .iter()
         .position(|a| matches!(a, Action::Suspend { .. }))
@@ -5262,6 +5264,9 @@ fn inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_li
     settle(&mut s);
     let taken = permanent_of(&s, creature).expect("entered the battlefield");
     let permanent = s.game().state.permanents[taken].as_ref().unwrap();
-    assert_eq!(permanent.controller, managym::state::game_object::PlayerId(0));
+    assert_eq!(
+        permanent.controller,
+        managym::state::game_object::PlayerId(0)
+    );
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
