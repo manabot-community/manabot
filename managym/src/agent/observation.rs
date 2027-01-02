@@ -890,7 +890,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 130] = [
+pub const MODIFICATION_NAMES: [&str; 131] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -989,6 +989,7 @@ pub const MODIFICATION_NAMES: [&str; 130] = [
     Restriction::CantPhaseIn.name(),
     "Regenerate",
     "CantCastMoreThan",
+    "CantCastMoreThanAdditional",
     "ModifyCounters",
     "TriggersAdditionalTime",
     "DamageLifeFloor",
@@ -1144,6 +1145,7 @@ impl ContinuousEffectData {
             | Modification::CantCast(_)
             | Modification::CantActivate(_)
             | Modification::CantCastMoreThan { .. }
+            | Modification::CantCastMoreThanAdditional { .. }
             | Modification::CantDrawMoreThan(_)
             | Modification::SourcesDamageCantBePrevented { .. }
             | Modification::SpendAnyManaToCast(_)

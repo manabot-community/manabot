@@ -1311,6 +1311,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::DamageDealtThisWay => frame.results().damage_dealt,
             EffectValue::LifeLostThisWay => frame.results().life_lost,
             EffectValue::CardsDrawnThisWay => frame.results().cards_drawn,
+            EffectValue::CardsRevealedThisWay => frame.results().cards_revealed,
             EffectValue::CountersRemovedThisWay => frame.results().counters_removed,
             EffectValue::CountersMovedThisWay => frame.results().counters_moved,
             EffectValue::SurveilledOnTop => frame.results().surveilled_top,
@@ -3836,6 +3837,20 @@ impl Game {
                     .filter(|object| self.state.permanent_of(*object).is_some());
                 Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))
             }
+            // CR 601.3, 611.2a: the matching spells cast so far plus `count`.
+            (Modification::CantCastMoreThanAdditional { spells, count }, _) => {
+                let asker = frame.source_ref().map_or(Asker::Rules, Asker::Source);
+                let already = self.state.turn.casts.this_turn[frame.actor.0]
+                    .iter()
+                    .filter(|&&cast| self.recorded_cast_matches_predicate(cast, spells, asker))
+                    .count();
+                Modification::CantCastMoreThan {
+                    spells: spells.clone(),
+                    each_turn: u8::try_from(already)
+                        .unwrap_or(u8::MAX)
+                        .saturating_add(*count),
+                }
+            }
             (modification, _) => modification.resolve(|value| self.effect_value(value, frame)),
         };
         if let Modification::Replacement(effect) = &mut modification {
@@ -6192,6 +6207,7 @@ impl Game {
             }
             Effect::Reveal { what } => {
                 let objects = self.select(what, frame);
+                frame.results_mut().cards_revealed = objects.len() as i32;
                 if let Some((owner, ZoneType::Hand)) = self.selection_zone(what, frame) {
                     self.reveal_hand(owner);
                 } else {
@@ -6271,6 +6287,7 @@ impl Game {
                 let count = self.effect_value(count, frame).clamp(0, u8::MAX.into()) as u8;
                 let (found, passed) =
                     self.reveal_until(frame.actor, predicate, count, Asker::Frame(frame));
+                frame.results_mut().cards_revealed = (found.len() + passed.len()) as i32;
                 frame.select_scope(found, passed, None, effects.clone());
                 None
             }

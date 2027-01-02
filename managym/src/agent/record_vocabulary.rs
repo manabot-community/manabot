@@ -1019,6 +1019,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         OpponentEffectsCantCauseDiscard,
         OpponentEffectsCantCauseSacrifice,
         CantCastMoreThan { spells: predicate(), each_turn: 1 },
+        CantCastMoreThanAdditional { spells: predicate(), count: 1 },
         SpendAnyManaToCast(predicate()),
         SpendAnyColorToCast(predicate()),
         SpendAnyColorToActivate(predicate()),

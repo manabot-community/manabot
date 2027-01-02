@@ -447,6 +447,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 each_turn: 1,
             },
         ),
+        (
+            true,
+            Modification::CantCastMoreThanAdditional {
+                spells: Box::default(),
+                count: 1,
+            },
+        ),
         permanent(Modification::Control),
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),

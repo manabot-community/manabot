@@ -337,6 +337,13 @@ pub enum Modification<N = i32> {
         spells: Box<crate::predicate::CardPredicate>,
         each_turn: u8,
     },
+    /// "You can cast only `count` more spells this turn": on resolution it
+    /// becomes a `CantCastMoreThan` whose limit is the matching spells the
+    /// player has already cast this turn plus `count` (CR 601.3, 611.2a).
+    CantCastMoreThanAdditional {
+        spells: Box<crate::predicate::CardPredicate>,
+        count: u8,
+    },
     /// The affected player has hexproof.
     Hexproof,
     /// Layer 2 (CR 613.1b): the source's controller (static ability) or
@@ -558,6 +565,7 @@ impl<N> Modification<N> {
             | Self::CantCast(_)
             | Self::CantActivate(_)
             | Self::CantCastMoreThan { .. }
+            | Self::CantCastMoreThanAdditional { .. }
             | Self::Hexproof
             | Self::Control
             | Self::HasAbilitiesOfSource
@@ -670,6 +678,7 @@ impl<N> Modification<N> {
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
             | Self::CantCastMoreThan { .. }
+            | Self::CantCastMoreThanAdditional { .. }
             | Self::Hexproof
             | Self::Control
             | Self::HasAbilitiesOfSource
@@ -833,6 +842,12 @@ impl<N> Modification<N> {
                 spells: spells.clone(),
                 each_turn: *each_turn,
             },
+            Self::CantCastMoreThanAdditional { spells, count } => {
+                Modification::CantCastMoreThanAdditional {
+                    spells: spells.clone(),
+                    count: *count,
+                }
+            }
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
             Self::CantDrawMoreThan(limit) => Modification::CantDrawMoreThan(*limit),

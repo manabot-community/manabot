@@ -775,6 +775,25 @@
     "text_box": "At the beginning of your upkeep, if you control three or more artifacts, you gain 1 life.\n{T}: Add {C}.\n{4}, {T}, Sacrifice Inventors' Fair: Search your library for an artifact card, reveal it, put it into your hand, then shuffle. Activate only if you control three or more artifacts."
   },
   {
+    "key": "kld.madcap_experiment",
+    "scryfall_id": "05768b87-d2df-42fc-bf63-e471d31b32e3",
+    "name": "Madcap Experiment",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RevealUntil",
+        "predicate": {"card_type": "Artifact"},
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"},
+          {"effect": "DealDamage", "amount": "CardsRevealedThisWay", "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "text_box": "Reveal cards from the top of your library until you reveal an artifact card. Put that card onto the battlefield and the rest on the bottom of your library in a random order. Madcap Experiment deals damage to you equal to the number of cards revealed this way."
+  },
+  {
     "key": "kld.noxious_gearhulk",
     "scryfall_id": "9f86e5fe-8723-4494-b4cc-b7ac3a047bd1",
     "notes": ["Its last known toughness, only if it was destroyed."],

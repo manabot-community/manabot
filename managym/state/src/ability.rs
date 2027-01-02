@@ -3863,6 +3863,9 @@ pub enum EffectValue {
     LifeLostThisWay,
     /// Cards actually drawn by the latest draw instruction in this scope.
     CardsDrawnThisWay,
+    /// Cards the scope's latest reveal instruction revealed (CR 701.20a),
+    /// still counted after they move (Madcap Experiment).
+    CardsRevealedThisWay,
     /// Counters actually removed by this scope's `RemoveCounters`
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
@@ -11016,6 +11019,7 @@ impl EffectValue {
             | Self::DamageDealtThisWay
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
+            | Self::CardsRevealedThisWay
             | Self::CountersRemovedThisWay
             | Self::CountersMovedThisWay
             | Self::SurveilledOnTop
@@ -11094,6 +11098,7 @@ impl EffectValue {
             | Self::DamageDealtThisWay
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
+            | Self::CardsRevealedThisWay
             | Self::CountersRemovedThisWay
             | Self::CountersMovedThisWay
             | Self::SurveilledOnTop

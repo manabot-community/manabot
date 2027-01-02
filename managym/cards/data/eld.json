@@ -961,6 +961,23 @@
     "text_box": "Flying"
   },
   {
+    "key": "eld.irencrag_feat",
+    "scryfall_id": "b5bcf822-e129-45f6-9403-310ce9410f3b",
+    "name": "Irencrag Feat",
+    "mana_cost": "{1}{R}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "AddMana", "mana": "{R}{R}{R}{R}{R}{R}{R}"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"CantCastMoreThanAdditional": {"count": 1}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Add seven {R}. You can cast only one more spell this turn."
+  },
+  {
     "key": "eld.kenrith_the_returned_king",
     "scryfall_id": "56c1227e-bea7-47cb-bbec-389a3d585af5",
     "name": "Kenrith, the Returned King",

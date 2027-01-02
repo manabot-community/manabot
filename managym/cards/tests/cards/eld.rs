@@ -4949,3 +4949,48 @@ fn charmed_sleep_taps_its_creature_and_keeps_it_tapped_through_untap() {
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
     assert!(tapped(&s, giant));
 }
+
+/// Irencrag Feat adds seven {R}, then allows exactly one more spell no matter
+/// how many were cast before it (Oracle ruling 2019-10-04; XMage
+/// `castThirdNotOnStack`).
+#[test]
+fn irencrag_feat_allows_one_more_spell_after_earlier_casts() {
+    let mut s = five_color_setup(&["Irencrag Feat", "Lightning Bolt"]);
+    let first = put_in_hand(&mut s, 0, "Lightning Bolt");
+    bolt_player(&mut s, first, 1);
+    let feat = put_in_hand(&mut s, 0, "Irencrag Feat");
+    s.set_player_mana_pool(0, "1RRR");
+    cast_card(&mut s, feat);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 7);
+
+    let second = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(can_cast(&s, second), "exactly one more spell");
+    bolt_player(&mut s, second, 1);
+    let third = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, third), "and no more after that");
+}
+
+/// The limit ends with the turn and binds only the Feat's controller.
+#[test]
+fn irencrag_feat_limit_binds_its_controller_until_end_of_turn() {
+    let mut s = five_color_setup(&["Irencrag Feat", "Lightning Bolt"]);
+    let feat = put_in_hand(&mut s, 0, "Irencrag Feat");
+    s.set_player_mana_pool(0, "1RRR");
+    cast_card(&mut s, feat);
+    settle(&mut s);
+    let one = put_in_hand(&mut s, 0, "Lightning Bolt");
+    bolt_player(&mut s, one, 1);
+    let two = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, two));
+
+    s.pass_priority();
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    assert!(can_cast(&s, theirs), "the opponent is unrestricted");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    let next_turn = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(can_cast(&s, next_turn), "the effect ended with the turn");
+}

@@ -3827,6 +3827,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             }
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
+        EffectValue::CardsRevealedThisWay => "the number of cards revealed this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
         EffectValue::SurveilledOnTop => {
             "the number of cards put back on top of your library".into()
@@ -6725,6 +6726,10 @@ fn modification_sentence(
         }
         Modification::CantCastMoreThan { spells, each_turn } => format!(
             "{subject} can't cast more than {each_turn} of {} each turn{until}",
+            predicate_description(spells, "spells")
+        ),
+        Modification::CantCastMoreThanAdditional { spells, count } => format!(
+            "{subject} can cast only {count} more of {} this turn{until}",
             predicate_description(spells, "spells")
         ),
         Modification::CantCast(spells) => format!(

@@ -1746,6 +1746,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             damaged_players: _,
             life_lost: _,
             cards_drawn: _,
+            cards_revealed: _,
             counters_removed: _,
             counters_moved: _,
             surveilled_top: _,
