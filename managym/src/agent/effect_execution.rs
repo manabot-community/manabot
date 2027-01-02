@@ -376,6 +376,7 @@ execution_fields! {
     CONSPIRE_GRANTOR, "conspire grantor", 1_083_936_172;
     CASUALTY_GRANTOR, "casualty grantor", 1_425_093_643;
     SURVEILLED_ON_TOP, "surveilled on top", 1_022_550_419;
+    SCRIED_TO_BOTTOM, "scried to bottom", 2_086_271_182;
 
     // Keep these existing emissions outside the catalog and subject to the
     // same registration assertion until the vocabulary changes.
@@ -2666,6 +2667,9 @@ fn project_frame(
     if results.surveilled_top != 0 {
         out.field(field::SURVEILLED_ON_TOP, &results.surveilled_top);
     }
+    if results.scried_bottom != 0 {
+        out.field(field::SCRIED_TO_BOTTOM, &results.scried_bottom);
+    }
     if results.countered != 0 {
         out.field(field::COUNTERED_THIS_WAY, &results.countered);
     }
@@ -3467,7 +3471,7 @@ pub(crate) fn completion_terms(
 ) -> Result<(&'static str, &'static str, PlayerId), AgentError> {
     Ok(match *event {
         GameEvent::Explored { controller, .. } => ("explore", "GameEvent::Explored", controller),
-        GameEvent::Scried { player } => ("scry", "GameEvent::Scried", player),
+        GameEvent::Scried { player, .. } => ("scry", "GameEvent::Scried", player),
         GameEvent::Proliferated { player } => ("proliferate", "GameEvent::Proliferated", player),
         GameEvent::Surveilled { player } => ("surveil", "GameEvent::Surveilled", player),
         GameEvent::ManifestedDread { player, .. } => {
@@ -4725,6 +4729,7 @@ mod tests {
                     name: name.into(),
                     player: crate::state::ability::PlayerSelector::EachOpponent,
                     count: Some(1),
+                    draw_for_hand_exiled: false,
                 },
             ];
             let mut frame = Frame::new(viewer, effects.clone());

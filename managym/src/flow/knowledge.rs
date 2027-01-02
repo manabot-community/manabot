@@ -756,7 +756,10 @@ impl Game {
     }
 
     /// `owner`'s library from the top: position 0 is the next card drawn.
-    pub(crate) fn library_from_top(&self, owner: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+    pub(crate) fn library_from_top(
+        &self,
+        owner: PlayerId,
+    ) -> impl DoubleEndedIterator<Item = ObjectId> + '_ {
         self.state
             .zones
             .zone_objects(ZoneType::Library, owner)

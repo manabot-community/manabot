@@ -509,6 +509,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from outside their hand"
         )
+    if count := history.plays_from_exile:
+        parts.append(
+            f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from exile"
+        )
     if count := history.cards_left_graveyard:
         parts.append(
             f"had {count} card{'' if count == 1 else 's'} leave their graveyard"

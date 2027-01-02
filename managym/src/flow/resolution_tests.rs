@@ -7710,7 +7710,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 }
                 "completion" => {
                     event = Some(if choice == 0 {
-                        GameEvent::Scried { player }
+                        GameEvent::Scried { player, bottom: 0 }
                     } else {
                         GameEvent::Surveilled { player }
                     });
@@ -7760,7 +7760,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                         ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                     )]
                     .into();
-                    event = Some(GameEvent::Scried { player });
+                    event = Some(GameEvent::Scried { player, bottom: 0 });
                 }
                 _ => unreachable!(),
             }

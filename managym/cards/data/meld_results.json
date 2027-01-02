@@ -93,5 +93,107 @@
       }
     ],
     "text_box": "Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield."
+  },
+  {
+    "scryfall_id": "40a01679-3224-427e-bd1d-b797b0ab68b7",
+    "notes": [
+      "The meld result of Urza, Lord Protector and The Mightstone and Weakstone (CR 712.4, CR 713.2c)."
+    ],
+    "name": "Urza, Planeswalker",
+    "color_override": ["White", "Blue"],
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Urza"],
+    "loyalty": 7,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "SpellCost": {
+                "subject": {
+                  "subject": "Spells",
+                  "predicate": {
+                    "any_of": [
+                      {"card_type": "Artifact"},
+                      {"card_type": "Instant"},
+                      {"card_type": "Sorcery"}
+                    ]
+                  },
+                  "origin": "Any"
+                },
+                "change": {"Reduce": {"amount": {"Generic": 2}}}
+              }
+            },
+            "duration": "EndOfTurn"
+          },
+          {"effect": "GainLife", "amount": 2}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.soldier_1_1_artifact", "count": 2}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -10}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_types_any": ["Artifact", "Planeswalker"]
+              }
+            },
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "modification": {
+          "LoyaltyActivationsPerTurn": {"planeswalkers": {"source_relation": "This"}, "count": 2}
+        }
+      }
+    ],
+    "text_box": "You may activate the loyalty abilities of Urza twice each turn rather than only once.\n+2: Artifact, instant, and sorcery spells you cast this turn cost {2} less to cast. You gain 2 life.\n+1: Draw two cards, then discard a card.\n0: Create two 1/1 colorless Soldier artifact creature tokens.\n−3: Exile target nonland permanent.\n−10: Artifacts and planeswalkers you control gain indestructible until end of turn. Destroy all nonland permanents."
   }
 ]

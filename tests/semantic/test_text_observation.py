@@ -136,7 +136,7 @@ def test_until_next_end_step_duration_is_phrased() -> None:
 NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan
     CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
-    GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
+    GrantStatic GrantTriggered GraveyardInstead LoyaltyActivationsPerTurn LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens OpponentEffectsCantCauseDiscard OpponentEffectsCantCauseSacrifice Regenerate RemoveTypes
     SetBasicLandType SetChosenBasicLandType SetChosenColor SetColors SetEnchant SetName SetTypes
     SourcesDamageCantBePrevented StateBasedActionDoesntApply TriggersAdditionalTime""".split()
@@ -2612,6 +2612,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "proliferated": "proliferated",
         "flipped_coin": "flipped a coin",
         "plays_outside_hand": "from outside their hand",
+        "plays_from_exile": "from exile",
         "cards_left_graveyard": "had N cards leave their graveyard",
         "cards_put_into_exile": "had N cards put into exile",
         "tokens_created": "created N tokens",

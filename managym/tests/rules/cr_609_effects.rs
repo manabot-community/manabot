@@ -292,6 +292,7 @@ fn single_player_verbs_do_nothing_unless_the_selector_names_one_player() {
                     player: player.clone(),
                     count: None,
                     filter: Default::default(),
+                    draw_for_hand_exiled: false,
                 },
                 Effect::RevealHandDiscardChosen {
                     player,

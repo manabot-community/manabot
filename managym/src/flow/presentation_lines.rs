@@ -571,7 +571,7 @@ impl Game {
             LibrarySearched { player } => Kind::Searched {
                 player: seat(*player),
             },
-            Scried { player } => Kind::Looked {
+            Scried { player, .. } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Scry,
             },

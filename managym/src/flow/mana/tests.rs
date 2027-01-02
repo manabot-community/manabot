@@ -2919,6 +2919,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Tarnished Citadel",
             "The Great Henge",
             "Twitching Doll",
+            "Underground River",
         ]
     );
 }
