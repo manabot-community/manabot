@@ -7961,3 +7961,33 @@ fn kozileks_command_with_x_zero_still_draws_a_card() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Mode 4 exiles up to X target cards from graveyards; X is shared with the
+/// other chosen mode, so X = 2 lets two cards go (and mode 1 still draws).
+#[test]
+fn kozileks_command_exiles_up_to_x_cards_from_graveyards() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::zone_of,
+        play::{cast_owned, choose_mode, settle},
+    };
+    use managym::state::{
+        game_object::Target,
+        zone::ZoneType,
+    };
+    let mut s = crate::support::game::five_color_setup(&["Kozilek's Command", "Llanowar Elves"]);
+    let a = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let b = plant_in_graveyard(&mut s, 1, "Llanowar Elves");
+    let (ca, cb) = (a, b);
+    s.set_player_mana_pool(0, "CC2");
+    cast_owned(&mut s, "Kozilek's Command");
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+    assert!(s.choose_target(Target::GraveyardCard(a)));
+    assert!(s.choose_target(Target::GraveyardCard(b)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ca), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, cb), Some(ZoneType::Exile));
+}
