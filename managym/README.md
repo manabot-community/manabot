@@ -1095,8 +1095,9 @@ A clean census can still have unmined questions.
 index: 236 columns (4307 questions) since 2021-01-01
 required: 70 (tested 66, blocked 1, out-of-scope 3)
 candidates: 977, rows 86 (891 unmined)
-overlays: superseded 1, disagreement 0, ignored divergences 0
+overlays: superseded 1, disagreement 1, ignored divergences 0
 superseded: tested 1, blocked 0, out-of-scope 0
+disagreement: tested 1, blocked 0, out-of-scope 0
 missing ledger rows: 0
 stale ledger rows: 0
 ```
