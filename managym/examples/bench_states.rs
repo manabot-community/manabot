@@ -4497,6 +4497,30 @@ mod tests {
     }
 
     #[test]
+    fn heirloom_epic_shares_supply_across_mana_taps() {
+        let [small, large] = [4, 64].map(|size| {
+            let mut env = build(&recipe("heirloom-payment", size));
+            let activate = first_action(&mut env, "activate").unwrap();
+            benchmark_payments::reset();
+            env.step(activate as i64).unwrap();
+            let indexes = benchmark_payments::snapshot().supply_indexes;
+            let offered = actions(&mut env);
+            assert!(offered
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { .. })));
+            assert!(offered
+                .iter()
+                .any(|a| matches!(a, Action::WaterbendTap { .. })));
+            indexes
+        });
+        // Debug builds also verify payment decisions with fresh solves.
+        assert!(
+            large <= small,
+            "supply indexes grew from {small} to {large}"
+        );
+    }
+
+    #[test]
     fn fear_of_abduction_offers_every_exile_without_copying_sources_per_creature() {
         for name in ["abduction-scions", "abduction-cradle"] {
             let root = build(&recipe(name, 16));

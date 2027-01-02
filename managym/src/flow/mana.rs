@@ -6858,6 +6858,8 @@ impl Game {
         let mut output_choice = false;
         let mut abilities = Vec::new();
         let mut fixed = Vec::new();
+        // Candidates change the pool and reserved tap, but share sources and policy.
+        let supply = OnceLock::new();
         for (source_index, source) in model.sources.iter().enumerate() {
             if !source.untapped {
                 continue;
@@ -6899,7 +6901,7 @@ impl Game {
                         model
                             .problem(&tapped, &obligations)
                             .reserving_tap(source.permanent)
-                            .is_feasible()
+                            .feasible_with_supply(&supply)
                     };
                     let ok = if let Some(cache) = fixed_cache.as_mut().filter(|_| is_fixed) {
                         if let Some(cached) = cache.get(source_index, ()) {
