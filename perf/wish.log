@@ -1,0 +1,4 @@
+
+thread 'main' (188391839) panicked at examples/bench_states.rs:3800:88:
+called `Result::unwrap()` on an `Err` value: Projection { site: "src/policy_input/mod.rs:1389", message: "offer names a card outside the viewer's board" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

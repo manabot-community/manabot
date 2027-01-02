@@ -1,0 +1,5 @@
+#!/bin/bash
+case "$3" in
+managym|bench_states) exec sccache "$@" -C "link-arg=$PYLIB" ;;
+*) exec sccache "$@" ;;
+esac

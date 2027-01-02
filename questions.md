@@ -1,1 +1,2 @@
 - Review target 4 asked to reword ruling 12049a8e23ba summary for Foundation Breaker; the ledger validator requires one summary per ruling hash (shared with Fury/Grief/Solitude/Subtlety/Endurance), so the summary stays and only Foundation Breaker's witness link changed.
+- card-perf uses one Cargo job on mini-heart per the Task and host constraints, with identical release builds and both locks. Base is a git archive of merge-base 0d8c52757.

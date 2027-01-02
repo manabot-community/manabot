@@ -1,0 +1,485 @@
+   Compiling syn v2.0.119
+   Compiling target-lexicon v0.12.16
+   Compiling pyo3-build-config v0.22.6
+   Compiling once_cell v1.21.4
+   Compiling serde_derive v1.0.228
+   Compiling strum_macros v0.28.0
+   Compiling managym-state-derive v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/state/derive)
+   Compiling serde v1.0.228
+   Compiling pyo3-ffi v0.22.6
+   Compiling pyo3-macros-backend v0.22.6
+   Compiling autocfg v1.5.1
+   Compiling memoffset v0.9.1
+   Compiling strum v0.28.0
+   Compiling pyo3 v0.22.6
+   Compiling ref-cast-impl v1.0.25
+   Compiling serde_derive_internals v0.29.1
+   Compiling managym-state v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/state)
+   Compiling schemars_derive v1.2.1
+   Compiling ref-cast v1.0.25
+   Compiling pyo3-macros v0.22.6
+   Compiling indoc v2.0.7
+   Compiling unindent v0.2.4
+   Compiling schemars v1.2.1
+   Compiling managym-cards v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/cards)
+   Compiling ecow v0.3.1
+   Compiling managym-engine v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/src)
+   Compiling managym v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym)
+error: linking with `cc` failed: exit status: 1
+  |
+  = note:  "cc" "-Wl,-exported_symbols_list" "-Wl,/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/target/release/deps/rustccOEjg5/list" "/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/target/release/deps/rustccOEjg5/symbols.o" "<17 object files omitted>" "/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/target/release/deps/{libmanagym_engine-e570c1a0ecf5a620,libblake3-fcc9a08bd2345990,libconstant_time_eq-283fd8601918dc55,libarrayvec-d4a7dc1dd06b507a,libarrayref-4ff3c0cc277d3fa7,libecow-8fa7ea93f5f4ae7d,libschemars-48969538847b374e,libdyn_clone-7c12524f9c1414ff,libref_cast-dde2307595c382f4,libpyo3-dc1de5c9c7f63fa4,libmemoffset-f2541ffef4c2538d,libonce_cell-32e173f5e20d17e0,libpyo3_ffi-3fee6bc2fdadc887,libunindent-f09ec585d5d43b3a,libsha2-f75c19ee224900a1,libdigest-d91706269cac023d,libblock_buffer-e637258cfc1df7de,libcrypto_common-b13201d7ae29a846,libgeneric_array-6c8b03eae8ac3670,libtypenum-f3f1898dd9eb508d,libunicode_normalization-635ab2d5039f24de,libtinyvec-9e16d8d1195d71c2,libtinyvec_macros-ec57052d8113eba9,libmimalloc-2579494147689f14,liblibmimalloc_sys-2fd6a2ef4e096c44,libmanagym_cards-cf21204ccade94ec,libmanagym_state-cb3e202502314217,libserde_json-f51f7180859d3165,libmemchr-b0ebde72ddb88776,libitoa-6836d8148069ffe4,libzmij-3aa4f1ccb2a7d17a,librand-8edab05423c7d1ad,librand_chacha-25cb8d90b7484ea3,libppv_lite86-e200981f9e6505dd,libzerocopy-3a066bc50d4078f3,librand_core-089e7a601c8b6816,libgetrandom-08ccea266626e33a,liblibc-aaefa66b32e9fda2,libcfg_if-0fed3a8f72940140,libstrum-87245b048d2e1e42,libsmallvec-773618e9678f00f2,libserde-3be09953a69d1dfe,libserde_core-9263d440b1ac66b9}.rlib" "<sysroot>/lib/rustlib/aarch64-apple-darwin/lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libcfg_if-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,liblibc-*,librustc_std_workspace_core-*,liballoc-*,libcore-*,libcompiler_builtins-*}.rlib" "-liconv" "-lSystem" "-lc" "-lm" "-arch" "arm64" "-mmacosx-version-min=11.0.0" "-L" "/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/target/release/build/blake3-05d9e69960f3ba06/out" "-L" "/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/target/release/build/libmimalloc-sys-67949e3fbc17e5dd/out" "-o" "/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/target/release/deps/libmanagym.dylib" "-Wl,-dead_strip" "-dynamiclib" "-nodefaultlibs"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: ld: warning: object file (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/target/release/deps/libblake3-fcc9a08bd2345990.rlib[6](a1edd97dd51cd48d-blake3_neon.o)) was built for newer 'macOS' version (15.5) than being linked (11.0)
+          ld: warning: object file (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/target/release/deps/liblibmimalloc_sys-2fd6a2ef4e096c44.rlib[4](b85de32113adef8e-static.o)) was built for newer 'macOS' version (15.5) than being linked (11.0)
+          Undefined symbols for architecture arm64:
+            "_PyBaseObject_Type", referenced from:
+                managym::python::bindings::PyCopyEffect::__pymethod___new____::hd4c15ef0c3e90c70 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyContinuousEffect::__pymethod___new____::hbd058da558c58653 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::vector_env_bindings::PyVectorEnv::__pymethod___new____::ha2ade9acf4c45a51 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym::python::policy_input_bindings::PyPreparer::__pymethod___new____::h47e3d71a5203423a in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym::python::policy_input_bindings::Catalog::__pymethod___new____::h7c37ed59f9cac0c8 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                _$LT$pyo3..pycell..impl_..PyClassObjectBase$LT$U$GT$$u20$as$u20$pyo3..pycell..impl_..PyClassObjectLayout$LT$T$GT$$GT$::tp_dealloc::hee9203efb3eb48e3 in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                _$LT$pyo3..pycell..impl_..PyClassObjectBase$LT$U$GT$$u20$as$u20$pyo3..pycell..impl_..PyClassObjectLayout$LT$T$GT$$GT$::tp_dealloc::hee9203efb3eb48e3 in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                _$LT$pyo3..pycell..impl_..PyClassObjectBase$LT$U$GT$$u20$as$u20$pyo3..pycell..impl_..PyClassObjectLayout$LT$T$GT$$GT$::tp_dealloc::hee9203efb3eb48e3 in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                ...
+            "_PyBool_Type", referenced from:
+                _$LT$core..iter..adapters..map..Map$LT$I$C$F$GT$$u20$as$u20$core..iter..traits..iterator..Iterator$GT$::try_fold::h5a4303521ee2faef in libmanagym_engine-e570c1a0ecf5a620.rlib[17](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.14.rcgu.o)
+                pyo3::types::boolobject::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$bool$GT$::extract_bound::hab322c63502338d8 in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+            "_PyBuffer_FillInfo", referenced from:
+                managym::python::policy_input_bindings::_$LT$impl$u20$pyo3..impl_..pyclass..PyMethods$LT$managym..python..policy_input_bindings..PreparedBuffer$GT$$u20$for$u20$pyo3..impl_..pyclass..PyClassImplCollector$LT$managym..python..policy_input_bindings..PreparedBuffer$GT$$GT$::py_methods::ITEMS::trampoline::hdebd2d6cd92f8cc7 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym_engine::policy_input::packed::_$LT$impl$u20$pyo3..impl_..pyclass..PyMethods$LT$managym_engine..policy_input..packed..InputTableView$GT$$u20$for$u20$pyo3..impl_..pyclass..PyClassImplCollector$LT$managym_engine..policy_input..packed..InputTableView$GT$$GT$::py_methods::ITEMS::trampoline::hb4c33e1d94b6f247 in libmanagym_engine-e570c1a0ecf5a620.rlib[13](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.10.rcgu.o)
+            "_PyBuffer_FromContiguous", referenced from:
+                managym_engine::deck_bindings::numpy_array::h392f35a45f8569a2 in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                managym_engine::deck_bindings::numpy_bools::hbd23b8c10b4a9029 in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+            "_PyBuffer_IsContiguous", referenced from:
+                managym::python::vector_env_bindings::send_slice_from_buffer::h085b9723a4475335 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym::python::vector_env_bindings::send_slice_from_buffer::he44844786dae3203 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+            "_PyBuffer_Release", referenced from:
+                core::ptr::drop_in_place$LT$pyo3..buffer..PyBuffer$LT$u8$GT$$GT$::h6eee694cdc210533 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                pyo3::buffer::PyBuffer$LT$T$GT$::get_bound::h4b63246e372bd04b in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                pyo3::buffer::PyBuffer$LT$T$GT$::get_bound::h977a05a399287a21 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym::python::vector_env_bindings::PyVectorEnv::step_buffered::h19146be14c6d9944 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym::python::vector_env_bindings::PyVectorEnv::step_buffered::h19146be14c6d9944 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym::python::vector_env_bindings::PyVectorEnv::step_buffered::h19146be14c6d9944 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym::python::vector_env_bindings::PyVectorEnv::step_buffered::h19146be14c6d9944 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                ...
+            "_PyBuffer_ToContiguous", referenced from:
+                pyo3::buffer::PyBuffer$LT$T$GT$::_to_vec::ha6cd9923c911743b in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                pyo3::buffer::PyBuffer$LT$T$GT$::_to_vec::ha6cd9923c911743b in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+            "_PyBytes_AsString", referenced from:
+                pyo3::types::bytes::PyBytes::new_bound_with::he4540317493c6723 in libmanagym_engine-e570c1a0ecf5a620.rlib[16](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.13.rcgu.o)
+                pyo3::types::bytes::_$LT$impl$u20$pyo3..instance..Borrowed$LT$pyo3..types..bytes..PyBytes$GT$$GT$::as_bytes::hf10eff53fa0129fb in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::types::string::_$LT$impl$u20$pyo3..instance..Borrowed$LT$pyo3..types..string..PyString$GT$$GT$::to_string_lossy::hac355e0e38a7b4b1 (.llvm.15418905286662147288) in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::conversions::std::osstr::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$std..ffi..os_str..OsString$GT$::extract_bound::h9a5362f0467dbbf0 in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PyBytes_FromStringAndSize", referenced from:
+                pyo3::types::bytes::PyBytes::new_bound_with::he4540317493c6723 in libmanagym_engine-e570c1a0ecf5a620.rlib[16](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.13.rcgu.o)
+            "_PyBytes_Size", referenced from:
+                pyo3::types::bytes::_$LT$impl$u20$pyo3..instance..Borrowed$LT$pyo3..types..bytes..PyBytes$GT$$GT$::as_bytes::hf10eff53fa0129fb in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::types::string::_$LT$impl$u20$pyo3..instance..Borrowed$LT$pyo3..types..string..PyString$GT$$GT$::to_string_lossy::hac355e0e38a7b4b1 (.llvm.15418905286662147288) in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::conversions::std::osstr::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$std..ffi..os_str..OsString$GT$::extract_bound::h9a5362f0467dbbf0 in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PyCMethod_New", referenced from:
+                pyo3::types::function::PyCFunction::internal_new::h03c7a63af6bb49ea in libpyo3-dc1de5c9c7f63fa4.rlib[11](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.08.rcgu.o)
+            "_PyCallable_Check", referenced from:
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..tuple..PyTuple$GT$$GT$$u20$for$u20$$LP$T0$C$$RP$$GT$::__py_call_vectorcall1::h669ef838cee67015 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..tuple..PyTuple$GT$$GT$$u20$for$u20$$LP$T0$C$$RP$$GT$::__py_call_vectorcall1::ha6d083300f0a3506 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+            "_PyDict_GetItemRef", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..dict..PyDict$GT$$u20$as$u20$pyo3..types..dict..PyDictMethods$GT$::get_item::inner::hc65f2ae3451a28bf in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PyDict_New", referenced from:
+                pyo3::types::dict::PyDict::new_bound::he0bc45250a32e315 in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PyDict_Next", referenced from:
+                pyo3::impl_::extract_argument::FunctionDescription::extract_arguments_tuple_dict::hf536c8a9b87de72c in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                pyo3::impl_::extract_argument::FunctionDescription::extract_arguments_tuple_dict::hf536c8a9b87de72c in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym::python::vector_env_bindings::PyVectorEnv::__pymethod_set_step_outcomes__::h70760e6614377007 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObjectBound$GT$::from_py_object_bound::h5cf08b13f073584d in managym.managym.beb06eb8988839fa-cgu.09.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObjectBound$GT$::from_py_object_bound::h77255307e1b1351f in managym.managym.beb06eb8988839fa-cgu.09.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObjectBound$GT$::from_py_object_bound::hc304ac4e44da7752 in managym.managym.beb06eb8988839fa-cgu.09.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObjectBound$GT$::from_py_object_bound::h83538771f68a308e in libmanagym_engine-e570c1a0ecf5a620.rlib[12](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.09.rcgu.o)
+                ...
+            "_PyDict_SetItem", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..dict..PyDict$GT$$u20$as$u20$pyo3..types..dict..PyDictMethods$GT$::set_item::inner::hcc8654e4989fc5ae in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PyErr_GetRaisedException", referenced from:
+                pyo3::err::PyErr::make_normalized::h82403bea11dcd73e in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                pyo3::err::PyErr::take::h1504c1a8365159da in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyErr_GivenExceptionMatches", referenced from:
+                managym::python::bindings::game_setup::setting::h28662a859a864c1f in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::game_setup::setting::h83c88238c696d4f7 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..module..PyModule$GT$$u20$as$u20$pyo3..types..module..PyModuleMethods$GT$::index::h1bbf95684273bfff in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyErr_NewExceptionWithDoc", referenced from:
+                pyo3::err::PyErr::new_type_bound::hf8d90307f399fe4f in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                pyo3::err::PyErr::new_type_bound::hf8d90307f399fe4f in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyErr_Print", referenced from:
+                pyo3::err::panic_after_error::hca4cafb9d860a2a9 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyErr_PrintEx", referenced from:
+                pyo3::err::PyErr::print_panic_and_unwind::heaca9189be5413d8 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                pyo3::err::PyErr::print::h36c525a8b86a213f in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyErr_SetObject", referenced from:
+                pyo3::err::err_state::raise_lazy::hf1b36d77420e94de (.llvm.3155199651556504096) in libpyo3-dc1de5c9c7f63fa4.rlib[18](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.15.rcgu.o)
+            "_PyErr_SetRaisedException", referenced from:
+                pyo3::instance::python_format::h9ee34ed03f9319e9 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::err::PyErr::print_panic_and_unwind::heaca9189be5413d8 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                pyo3::err::PyErr::print::h36c525a8b86a213f in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                pyo3::pyclass::create_type_object::GetSetDefType::create_py_get_set_def::getset_getter::h3221e6eb8be55f82 (.llvm.17890467334003528051) in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+                pyo3::pyclass::create_type_object::GetSetDefType::create_py_get_set_def::getset_setter::h697c90fd21cca31c (.llvm.17890467334003528051) in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+                pyo3::pyclass::create_type_object::GetSetDefType::create_py_get_set_def::getter::h092dbfa49e2cac06 (.llvm.17890467334003528051) in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+                pyo3::pyclass::create_type_object::GetSetDefType::create_py_get_set_def::setter::h1e63f0642a547a8a (.llvm.17890467334003528051) in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+                ...
+            "_PyErr_SetString", referenced from:
+                pyo3::err::err_state::raise_lazy::hf1b36d77420e94de (.llvm.3155199651556504096) in libpyo3-dc1de5c9c7f63fa4.rlib[18](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.15.rcgu.o)
+            "_PyErr_WriteUnraisable", referenced from:
+                pyo3::impl_::trampoline::trampoline_unraisable::h3e275b0f313cb1d4 in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                pyo3::impl_::trampoline::trampoline_unraisable::hce4c6cb833b65f31 in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                pyo3::instance::python_format::h9ee34ed03f9319e9 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::instance::python_format::h9ee34ed03f9319e9 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyEval_RestoreThread", referenced from:
+                _$LT$pyo3..gil..SuspendGIL$u20$as$u20$core..ops..drop..Drop$GT$::drop::hb7183e4bf7fe388d in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "_PyEval_SaveThread", referenced from:
+                pyo3::gil::SuspendGIL::new::h6e8f9fd09f72651c in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "_PyExc_AttributeError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hb9e8d049d1b7e049 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::game_setup::setting::h28662a859a864c1f in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::game_setup::setting::h83c88238c696d4f7 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h197cd7a4aa7f8033 in libmanagym_engine-e570c1a0ecf5a620.rlib[5](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.02.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h197cd7a4aa7f8033 in libmanagym_engine-e570c1a0ecf5a620.rlib[14](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.11.rcgu.o)
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..module..PyModule$GT$$u20$as$u20$pyo3..types..module..PyModuleMethods$GT$::index::h1bbf95684273bfff in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyExc_BaseException", referenced from:
+                pyo3::sync::GILOnceCell$LT$T$GT$::init::hf5254836a28d72c8 in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+            "_PyExc_BufferError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h824b99b2315b27af in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::he53a80bbdbd01526 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h034b2e671e5212ea in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h346c35e07be132a9 in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+            "_PyExc_ImportError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hfa2472b2595432e8 in libpyo3-dc1de5c9c7f63fa4.rlib[8](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.05.rcgu.o)
+            "_PyExc_KeyError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h297efb4aeb1185cc in libmanagym_engine-e570c1a0ecf5a620.rlib[13](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.10.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h18834f6773e1b850 in libmanagym_engine-e570c1a0ecf5a620.rlib[17](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.14.rcgu.o)
+            "_PyExc_OverflowError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hc4e0ab5be94a14b4 (.llvm.838791737727350755) in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "_PyExc_RuntimeError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::ha46b17211c22f337 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hbea9c0d685cd6066 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::ha46b17211c22f337 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::ha46b17211c22f337 in managym.managym.beb06eb8988839fa-cgu.08.rcgu.o
+                pyo3::sync::GILOnceCell$LT$T$GT$::init::h528919430e1b0f64 in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h4690f15c64aa2388 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h4690f15c64aa2388 in libpyo3-dc1de5c9c7f63fa4.rlib[13](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.10.rcgu.o)
+                ...
+            "_PyExc_SystemError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h5419a21ab04d15db in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h5419a21ab04d15db in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h5419a21ab04d15db in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h5419a21ab04d15db (.llvm.383048930622788499) in managym.managym.beb06eb8988839fa-cgu.11.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h90bc1f23b127a97f in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h90bc1f23b127a97f (.llvm.4263298090803063429) in libmanagym_engine-e570c1a0ecf5a620.rlib[13](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.10.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h90bc1f23b127a97f (.llvm.8758939010335201266) in libmanagym_engine-e570c1a0ecf5a620.rlib[16](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.13.rcgu.o)
+                ...
+            "_PyExc_TypeError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hbef71af193df7079 (.llvm.10059448775361306302) in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::ha3e13bd292accf65 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h4a9a7f45b13aeadd (.llvm.16934440082542144492) in libmanagym_engine-e570c1a0ecf5a620.rlib[4](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.01.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::ha5d479d572ab6bb9 (.llvm.1733325969022655382) in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h0ff3d9ef6974f018 (.llvm.12568899661250811160) in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h9d7745f1f1cd453a in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h9d7745f1f1cd453a in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+                ...
+            "_PyExc_ValueError", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h056458458779f95d in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hba92903f84f4249f in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h056458458779f95d in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hba92903f84f4249f in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hba92903f84f4249f (.llvm.2566618061462077060) in managym.managym.beb06eb8988839fa-cgu.09.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h056458458779f95d in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hba92903f84f4249f in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                ...
+            "_PyException_GetCause", referenced from:
+                pyo3::err::PyErr::cause::hb9b0aaa9bb2d3b11 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                pyo3::err::PyErr::cause::hb9b0aaa9bb2d3b11 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyException_GetTraceback", referenced from:
+                pyo3::err::PyErr::into_value::hf72a230cbca310b0 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                _$LT$pyo3..err..PyErr$u20$as$u20$core..fmt..Debug$GT$::fmt::h9bfd883c086182d5 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyException_SetCause", referenced from:
+                pyo3::impl_::extract_argument::argument_extraction_error::h19fc786cf95bb8bf in libpyo3-dc1de5c9c7f63fa4.rlib[12](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.09.rcgu.o)
+                pyo3::impl_::pyclass::lazy_type_object::wrap_in_runtime_error::hd153fd3f1bf2975f in libpyo3-dc1de5c9c7f63fa4.rlib[13](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.10.rcgu.o)
+            "_PyException_SetTraceback", referenced from:
+                pyo3::err::PyErr::into_value::hf72a230cbca310b0 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyFloat_AsDouble", referenced from:
+                pyo3::types::float::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$f32$GT$::extract_bound::h6801c7d83adedd23 in libpyo3-dc1de5c9c7f63fa4.rlib[14](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.11.rcgu.o)
+                pyo3::types::float::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$f64$GT$::extract_bound::h0cede6dcbb778696 in libpyo3-dc1de5c9c7f63fa4.rlib[14](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.11.rcgu.o)
+            "_PyFloat_FromDouble", referenced from:
+                pyo3::types::float::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$f32$GT$::into_py::h752fa23bc3b58dc7 in libpyo3-dc1de5c9c7f63fa4.rlib[14](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.11.rcgu.o)
+                pyo3::types::float::PyFloat::new_bound::h7c800207f00af4b5 in libpyo3-dc1de5c9c7f63fa4.rlib[14](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.11.rcgu.o)
+                pyo3::types::float::_$LT$impl$u20$pyo3..conversion..ToPyObject$u20$for$u20$f64$GT$::to_object::h886137b9d6e4d109 in libpyo3-dc1de5c9c7f63fa4.rlib[14](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.11.rcgu.o)
+            "_PyFloat_Type", referenced from:
+                pyo3::types::float::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$f32$GT$::extract_bound::h6801c7d83adedd23 in libpyo3-dc1de5c9c7f63fa4.rlib[14](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.11.rcgu.o)
+                pyo3::types::float::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$f64$GT$::extract_bound::h0cede6dcbb778696 in libpyo3-dc1de5c9c7f63fa4.rlib[14](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.11.rcgu.o)
+            "_PyGILState_Ensure", referenced from:
+                pyo3::gil::GILGuard::acquire::hd21bfed085380a9b in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "_PyGILState_Release", referenced from:
+                _$LT$pyo3..err..PyErr$u20$as$u20$core..fmt..Debug$GT$::fmt::h9bfd883c086182d5 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                _$LT$pyo3..err..PyErr$u20$as$u20$core..fmt..Debug$GT$::fmt::h9bfd883c086182d5 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                _$LT$pyo3..err..PyErr$u20$as$u20$core..fmt..Display$GT$::fmt::hfea475efd67b82be in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                _$LT$pyo3..err..PyErr$u20$as$u20$core..fmt..Display$GT$::fmt::hfea475efd67b82be in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                _$LT$pyo3..gil..GILGuard$u20$as$u20$core..ops..drop..Drop$GT$::drop::h410fb1265cd06479 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "_PyImport_Import", referenced from:
+                pyo3::types::module::PyModule::import_bound::h102ba5be9e8101d2 in managym.managym.beb06eb8988839fa-cgu.11.rcgu.o
+                pyo3::types::module::PyModule::import_bound::h706b97f22a16a1fd in libmanagym_engine-e570c1a0ecf5a620.rlib[16](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.13.rcgu.o)
+            "_PyInterpreterState_Get", referenced from:
+                pyo3::impl_::pymodule::ModuleDef::make_module::ha264c9179689a339 in libpyo3-dc1de5c9c7f63fa4.rlib[8](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.05.rcgu.o)
+            "_PyInterpreterState_GetID", referenced from:
+                pyo3::impl_::pymodule::ModuleDef::make_module::ha264c9179689a339 in libpyo3-dc1de5c9c7f63fa4.rlib[8](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.05.rcgu.o)
+            "_PyIter_Next", referenced from:
+                pyo3::types::iterator::_$LT$impl$u20$pyo3..instance..Borrowed$LT$pyo3..types..iterator..PyIterator$GT$$GT$::next::h96afd4cfd873e7cd in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyList_Append", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..list..PyList$GT$$u20$as$u20$pyo3..types..list..PyListMethods$GT$::append::inner::h0e13dbff9edc1037 in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PyList_New", referenced from:
+                _$LT$core..iter..adapters..map..Map$LT$I$C$F$GT$$u20$as$u20$core..iter..traits..iterator..Iterator$GT$::next::h58ac39d034418f42 (.llvm.10059448775361306302) in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                _$LT$core..iter..adapters..map..Map$LT$I$C$F$GT$$u20$as$u20$core..iter..traits..iterator..Iterator$GT$::next::h6047da20889026a6 (.llvm.10059448775361306302) in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                _$LT$core..iter..adapters..map..Map$LT$I$C$F$GT$$u20$as$u20$core..iter..traits..iterator..Iterator$GT$::next::h95367a18de01f5f2 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::conversions::std::vec::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$alloc..vec..Vec$LT$T$GT$$GT$::into_py::h058ec6d95253a538 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::conversions::std::vec::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$alloc..vec..Vec$LT$T$GT$$GT$::into_py::h059a5b9cd11d935b in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::conversions::std::vec::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$alloc..vec..Vec$LT$T$GT$$GT$::into_py::h2901f5b41b23746d in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::conversions::std::vec::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$alloc..vec..Vec$LT$T$GT$$GT$::into_py::h2f3f34e1bdaabb26 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                ...
+            "_PyLong_AsLong", referenced from:
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$u8$GT$::extract_bound::h7cb3e54abdc4d4ff in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$i32$GT$::extract_bound::hd6fbc093ec3439bb in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$isize$GT$::extract_bound::hece0828e997c15cc in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$u16$GT$::extract_bound::h08d0234b0355f31b in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$u32$GT$::extract_bound::hd1029d101f548110 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "_PyLong_AsUnsignedLongLong", referenced from:
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$u64$GT$::extract_bound::h09aa9e9ba5fd77b9 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$u64$GT$::extract_bound::h09aa9e9ba5fd77b9 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "_PyLong_FromLong", referenced from:
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$u8$GT$::into_py::h44e4ff7525e702dd in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$i32$GT$::into_py::h3f544c125872607c in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$i64$GT$::into_py::hdf337b38ab486946 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$u16$GT$::into_py::hf79112db1dc729ca in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$u32$GT$::into_py::h881a235186546ff0 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..ToPyObject$u20$for$u20$u8$GT$::to_object::ha6075109b83591b9 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..ToPyObject$u20$for$u20$i32$GT$::to_object::he506a629840d9741 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                ...
+            "_PyLong_FromSsize_t", referenced from:
+                pyo3::impl_::pyclass::get_sequence_item_from_mapping::hda9936d4addac2fd in libpyo3-dc1de5c9c7f63fa4.rlib[13](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.10.rcgu.o)
+                pyo3::impl_::pyclass::assign_sequence_item_from_mapping::h7ebfaeed9f9ce0f6 in libpyo3-dc1de5c9c7f63fa4.rlib[13](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.10.rcgu.o)
+            "_PyLong_FromUnsignedLongLong", referenced from:
+                managym::python::bindings::PyPreparedPossibleWorldMaterializer::__pymethod_get_construction_count__::h1afc6b9952e8d4f4 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyEnv::__pymethod_semantic_event_cursor__::h5545ae46c006ce70 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyEnv::__pymethod_possible_world_space_construction_count__::h742dfd2b14faa82c in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::conversions::std::vec::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$alloc..vec..Vec$LT$T$GT$$GT$::into_py::hb6bdd8c4901760a7 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::conversions::std::vec::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$alloc..vec..Vec$LT$T$GT$$GT$::into_py::hb6bdd8c4901760a7 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$C$T2$RP$$GT$::into_py::hd34d631bfea8e575 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$C$T2$RP$$GT$::into_py::hd34d631bfea8e575 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                ...
+            "_PyModule_Create2", referenced from:
+                pyo3::sync::GILOnceCell$LT$T$GT$::init::h42c198259c6797fa in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+            "_PyModule_GetNameObject", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..module..PyModule$GT$$u20$as$u20$pyo3..types..module..PyModuleMethods$GT$::add_submodule::h7824af792bba32fa in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::types::function::PyCFunction::internal_new::h03c7a63af6bb49ea in libpyo3-dc1de5c9c7f63fa4.rlib[11](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.08.rcgu.o)
+            "_PyModule_New", referenced from:
+                pyo3::types::module::PyModule::new_bound::h213917c2b9f66a41 in libpyo3-dc1de5c9c7f63fa4.rlib[11](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.08.rcgu.o)
+            "_PyNumber_Index", referenced from:
+                pyo3::conversions::std::num::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$u64$GT$::extract_bound::h09aa9e9ba5fd77b9 in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "_PyOS_FSPath", referenced from:
+                pyo3::conversions::std::path::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$std..path..PathBuf$GT$::extract_bound::hc7c6130b313208b3 in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PyObject_DelItem", referenced from:
+                pyo3::impl_::pyclass::assign_sequence_item_from_mapping::h7ebfaeed9f9ce0f6 in libpyo3-dc1de5c9c7f63fa4.rlib[13](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.10.rcgu.o)
+            "_PyObject_GC_UnTrack", referenced from:
+                pyo3::impl_::pyclass::tp_dealloc_with_gc::h055a0a1dda6ef37f in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                pyo3::impl_::pyclass::tp_dealloc_with_gc::h057f13f5cd2e6f52 in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                pyo3::impl_::pyclass::tp_dealloc_with_gc::h0f37164ac8b2e2a2 in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                pyo3::impl_::pyclass::tp_dealloc_with_gc::h12425710aa90d216 in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                pyo3::impl_::pyclass::tp_dealloc_with_gc::h1257b9229a751249 in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                pyo3::impl_::pyclass::tp_dealloc_with_gc::h1778b8b8ebc721cb in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                pyo3::impl_::pyclass::tp_dealloc_with_gc::h1a18149aa4a1db24 in managym.managym.beb06eb8988839fa-cgu.10.rcgu.o
+                ...
+            "_PyObject_GenericGetDict", referenced from:
+                pyo3::pyclass::create_type_object::create_type_object::inner::hb7ed06d32d8b667c in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+            "_PyObject_GenericSetDict", referenced from:
+                pyo3::pyclass::create_type_object::create_type_object::inner::hb7ed06d32d8b667c in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+            "_PyObject_GetAttr", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::getattr::inner::hca081578ea909082 in libpyo3-dc1de5c9c7f63fa4.rlib[18](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.15.rcgu.o)
+            "_PyObject_GetBuffer", referenced from:
+                pyo3::buffer::PyBuffer$LT$T$GT$::get_bound::h4b63246e372bd04b in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                pyo3::buffer::PyBuffer$LT$T$GT$::get_bound::h977a05a399287a21 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+                managym_engine::deck_bindings::numpy_array::h392f35a45f8569a2 in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                managym_engine::deck_bindings::numpy_bools::hbd23b8c10b4a9029 in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                pyo3::buffer::PyBuffer$LT$T$GT$::get_bound::h3ec742435f661afc in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+            "_PyObject_GetItem", referenced from:
+                pyo3::impl_::pyclass::get_sequence_item_from_mapping::hda9936d4addac2fd in libpyo3-dc1de5c9c7f63fa4.rlib[13](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.10.rcgu.o)
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::get_item::inner::h74c1abdaeda7cecf in libpyo3-dc1de5c9c7f63fa4.rlib[18](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.15.rcgu.o)
+            "_PyObject_GetIter", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::iter::h83c8e9ecd78bb1b1 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyObject_IsInstance", referenced from:
+                managym::python::bindings::game_setup::hbb8d0b508a41bd01 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::convert::require_numpy_array::h6e2204227e0807e4 in managym.managym.beb06eb8988839fa-cgu.04.rcgu.o
+            "_PyObject_IsTrue", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::is_truthy::h9c73149659f59de1 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyObject_LengthHint", referenced from:
+                pyo3::types::iterator::_$LT$impl$u20$core..iter..traits..iterator..Iterator$u20$for$u20$pyo3..instance..Bound$LT$pyo3..types..iterator..PyIterator$GT$$GT$::size_hint::h680a949cf9dfbffb in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyObject_Repr", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::repr::h4b47b742c3263bac in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                _$LT$$RF$T$u20$as$u20$core..fmt..Debug$GT$::fmt::hc5eb61255e32ff89 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                _$LT$pyo3..instance..Bound$LT$T$GT$$u20$as$u20$core..fmt..Debug$GT$::fmt::h510fab81ab16d7b0 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyObject_SetAttr", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::setattr::inner::h6f74f6f449d52e87 in libpyo3-dc1de5c9c7f63fa4.rlib[18](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.15.rcgu.o)
+            "_PyObject_SetAttrString", referenced from:
+                pyo3::impl_::pyclass::lazy_type_object::initialize_tp_dict::hb01e2b44b1ce2737 in libpyo3-dc1de5c9c7f63fa4.rlib[13](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.10.rcgu.o)
+            "_PyObject_SetItem", referenced from:
+                pyo3::impl_::pyclass::assign_sequence_item_from_mapping::h7ebfaeed9f9ce0f6 in libpyo3-dc1de5c9c7f63fa4.rlib[13](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.10.rcgu.o)
+            "_PyObject_Size", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::len::ha5929f063a574cbf in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyObject_Str", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::str::h542ad067a6aa660d in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                _$LT$$RF$T$u20$as$u20$core..fmt..Display$GT$::fmt::h4e8d18a6db3e7e63 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                _$LT$pyo3..instance..Bound$LT$T$GT$$u20$as$u20$core..fmt..Display$GT$::fmt::hb4626b62e715b855 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                _$LT$pyo3..err..PyErr$u20$as$u20$core..fmt..Display$GT$::fmt::hfea475efd67b82be in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyObject_VectorcallDict", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method::hc6db59bcfc28d1ae in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method::h3f17192045cb58c0 in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method::hb0006bb046a6d445 in libmanagym_engine-e570c1a0ecf5a620.rlib[7](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.04.rcgu.o)
+            "_PyObject_VectorcallMethod", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method1::h6dc381384f0737af in libmanagym_engine-e570c1a0ecf5a620.rlib[13](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.10.rcgu.o)
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method1::he6fa75a163ccf63c in libmanagym_engine-e570c1a0ecf5a620.rlib[13](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.10.rcgu.o)
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method1::hea4a92a0dd04df82 in libmanagym_engine-e570c1a0ecf5a620.rlib[13](managym_engine-e570c1a0ecf5a620.managym_engine.1f1a881e256d7993-cgu.10.rcgu.o)
+            "_PySequence_Check", referenced from:
+                pyo3::types::sequence::extract_sequence::h0614b59292648043 in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h0ad367d52374c9bc in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h110eb9924d12047d in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h12a4ef1d8e8d4314 in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h142592fad999b84b in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h16778ad8f523e6ba in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h1c9e9ef43b1d7bbd in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                ...
+            "_PySequence_Size", referenced from:
+                pyo3::types::sequence::extract_sequence::h0614b59292648043 in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h0ad367d52374c9bc in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h110eb9924d12047d in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h12a4ef1d8e8d4314 in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h142592fad999b84b in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h16778ad8f523e6ba in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                pyo3::types::sequence::extract_sequence::h1c9e9ef43b1d7bbd in managym.managym.beb06eb8988839fa-cgu.07.rcgu.o
+                ...
+            "_PySet_Discard", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..set..PySet$GT$$u20$as$u20$pyo3..types..set..PySetMethods$GT$::discard::inner::hdf44dabd8a1e3c7e in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PySet_Type", referenced from:
+                managym::python::bindings::PyEnv::__pymethod__restore_frame_candidates__::h6b62df9077f11650 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyEnv::__pymethod__restore_frame_candidates__::h6b62df9077f11650 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+            "_PyThreadState_Get", referenced from:
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..tuple..PyTuple$GT$$GT$$u20$for$u20$$LP$T0$C$$RP$$GT$::__py_call_vectorcall1::h669ef838cee67015 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..tuple..PyTuple$GT$$GT$$u20$for$u20$$LP$T0$C$$RP$$GT$::__py_call_vectorcall1::ha6d083300f0a3506 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+            "_PyTuple_New", referenced from:
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$RP$$GT$::into_py::h4e46d6b8188e7669 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$C$T2$C$T3$C$T4$RP$$GT$::into_py::h0ca9ccc10aac7cfb in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$C$T2$C$T3$C$T4$C$T5$RP$$GT$::into_py::hba6530bd06d0dca6 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPlayer::__pymethod_get_companion__::hc80c586e6958d0e5 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$RP$$GT$::into_py::h079144a434490c36 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$RP$$GT$::into_py::h9bc59346936ac818 in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$RP$$GT$::into_py::hb845296ded22444b in managym.managym.beb06eb8988839fa-cgu.01.rcgu.o
+                ...
+            "_PyType_FromSpec", referenced from:
+                pyo3::pyclass::create_type_object::create_type_object::inner::hb7ed06d32d8b667c in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+            "_PyType_GenericAlloc", referenced from:
+                _$LT$pyo3..pyclass_init..PyNativeTypeInitializer$LT$T$GT$$u20$as$u20$pyo3..pyclass_init..PyObjectInit$LT$T$GT$$GT$::into_new_object::inner::h702fe0218b68e311 in libpyo3-dc1de5c9c7f63fa4.rlib[18](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.15.rcgu.o)
+            "_PyType_GetModuleName", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..typeobject..PyType$GT$$u20$as$u20$pyo3..types..typeobject..PyTypeMethods$GT$::module::h111a835a53b6bd0d in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyType_GetName", referenced from:
+                pyo3::instance::python_format::h9ee34ed03f9319e9 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::types::boolobject::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$bool$GT$::extract_bound::hab322c63502338d8 in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+                pyo3::pyclass::create_type_object::no_constructor_defined::h97177eab4fc87049 in libpyo3-dc1de5c9c7f63fa4.rlib[10](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.07.rcgu.o)
+            "_PyType_GetQualName", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..typeobject..PyType$GT$$u20$as$u20$pyo3..types..typeobject..PyTypeMethods$GT$::qualname::h96f618f54757ca42 in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                _$LT$pyo3..err..PyErr$u20$as$u20$core..fmt..Display$GT$::fmt::hfea475efd67b82be in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                _$LT$pyo3..err..PyDowncastErrorArguments$u20$as$u20$pyo3..err..err_state..PyErrArguments$GT$::arguments::h9def2e5441229d68 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+            "_PyType_IsSubtype", referenced from:
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObject$GT$::extract_bound::h11092201b4c9780a in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObject$GT$::extract_bound::h3039ea19e610ba2f in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObject$GT$::extract_bound::hc1f84be7efb4248f in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObject$GT$::extract_bound::hc538607fc1050249 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObject$GT$::extract_bound::hd3be5dfc2fad5f4b in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObject$GT$::extract_bound::hdb98658f5fc2c859 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$T$u20$as$u20$pyo3..conversion..FromPyObject$GT$::extract_bound::he8d8953e7a7a4a43 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                ...
+            "_PyUnicode_AsEncodedString", referenced from:
+                pyo3::types::string::_$LT$impl$u20$pyo3..instance..Borrowed$LT$pyo3..types..string..PyString$GT$$GT$::to_string_lossy::hac355e0e38a7b4b1 (.llvm.15418905286662147288) in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+            "_PyUnicode_AsUTF8AndSize", referenced from:
+                pyo3::types::string::_$LT$impl$u20$pyo3..instance..Borrowed$LT$pyo3..types..string..PyString$GT$$GT$::to_string_lossy::hac355e0e38a7b4b1 (.llvm.15418905286662147288) in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                pyo3::types::string::_$LT$impl$u20$pyo3..instance..Borrowed$LT$pyo3..types..string..PyString$GT$$GT$::to_str::hc6c696dbbaa39bcd in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                _$LT$pyo3..err..PyDowncastErrorArguments$u20$as$u20$pyo3..err..err_state..PyErrArguments$GT$::arguments::h9def2e5441229d68 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                pyo3::conversions::std::string::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$alloc..string..String$GT$::extract_bound::h78efe89cfc0a7ee3 in libpyo3-dc1de5c9c7f63fa4.rlib[16](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.13.rcgu.o)
+            "_PyUnicode_EncodeFSDefault", referenced from:
+                pyo3::conversions::std::osstr::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$std..ffi..os_str..OsString$GT$::extract_bound::h9a5362f0467dbbf0 in libpyo3-dc1de5c9c7f63fa4.rlib[15](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.12.rcgu.o)
+            "_PyUnicode_EqualToUTF8AndSize", referenced from:
+                pyo3::types::boolobject::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$bool$GT$::extract_bound::hab322c63502338d8 in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+                pyo3::types::boolobject::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$bool$GT$::extract_bound::hab322c63502338d8 in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+                pyo3::types::boolobject::_$LT$impl$u20$pyo3..conversion..FromPyObject$u20$for$u20$bool$GT$::extract_bound::hab322c63502338d8 in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+            "_PyUnicode_FromStringAndSize", referenced from:
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hfb75924beae477de (.llvm.15418905286662147288) in libpyo3-dc1de5c9c7f63fa4.rlib[3](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.00.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::h4690f15c64aa2388 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hfb75924beae477de in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                _$LT$pyo3..err..PyDowncastErrorArguments$u20$as$u20$pyo3..err..err_state..PyErrArguments$GT$::arguments::h9def2e5441229d68 in libpyo3-dc1de5c9c7f63fa4.rlib[4](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.01.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hc4e0ab5be94a14b4 (.llvm.838791737727350755) in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hfb75924beae477de in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hfa2472b2595432e8 in libpyo3-dc1de5c9c7f63fa4.rlib[8](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.05.rcgu.o)
+                ...
+            "_PyUnicode_InternInPlace", referenced from:
+                pyo3::sync::GILOnceCell$LT$T$GT$::init::hcf160cb95dfa5dc6 in libpyo3-dc1de5c9c7f63fa4.rlib[9](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.06.rcgu.o)
+            "_Py_IsInitialized", referenced from:
+                std::sync::once::Once::call_once_force::_$u7b$$u7b$closure$u7d$$u7d$::heef4a4f94802a7e5 (.llvm.838791737727350755) in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+                core::ops::function::FnOnce::call_once$u7b$$u7b$vtable.shim$u7d$$u7d$::hb36264b2d23b3905 (.llvm.838791737727350755) in libpyo3-dc1de5c9c7f63fa4.rlib[5](pyo3-dc1de5c9c7f63fa4.pyo3.3c2f7b7477f57fe0-cgu.02.rcgu.o)
+            "__PyObject_MakeTpCall", referenced from:
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..tuple..PyTuple$GT$$GT$$u20$for$u20$$LP$T0$C$$RP$$GT$::__py_call_vectorcall1::h669ef838cee67015 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..tuple..PyTuple$GT$$GT$$u20$for$u20$$LP$T0$C$$RP$$GT$::__py_call_vectorcall1::ha6d083300f0a3506 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+            "__Py_CheckFunctionResult", referenced from:
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..tuple..PyTuple$GT$$GT$$u20$for$u20$$LP$T0$C$$RP$$GT$::__py_call_vectorcall1::h669ef838cee67015 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..tuple..PyTuple$GT$$GT$$u20$for$u20$$LP$T0$C$$RP$$GT$::__py_call_vectorcall1::ha6d083300f0a3506 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+            "__Py_Dealloc", referenced from:
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method::hc6db59bcfc28d1ae in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method::hc6db59bcfc28d1ae in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method::hc6db59bcfc28d1ae in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                _$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$u20$as$u20$pyo3..types..any..PyAnyMethods$GT$::call_method::hc6db59bcfc28d1ae in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ptr::drop_in_place$LT$core..option..Option$LT$pyo3..instance..Bound$LT$pyo3..types..any..PyAny$GT$$GT$$GT$::h208f690d4004be86 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ptr::drop_in_place$LT$core..option..Option$LT$pyo3..pycell..PyRef$LT$managym..python..bindings..PyEnv$GT$$GT$$GT$::h46294460044bd05b in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                core::ptr::drop_in_place$LT$core..option..Option$LT$pyo3..pycell..PyRef$LT$managym..python..bindings..PyCard$GT$$GT$$GT$::h36bb05875de21f27 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                ...
+            "__Py_FalseStruct", referenced from:
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$C$T2$C$T3$C$T4$RP$$GT$::into_py::h0ca9ccc10aac7cfb in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$C$T2$C$T3$C$T4$C$T5$RP$$GT$::into_py::hba6530bd06d0dca6 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPermanent::__pymethod_get_kicked__::heb3f3dd9005abff4 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                ...
+            "__Py_NoneStruct", referenced from:
+                managym::python::bindings::PyPermanent::__pymethod_get_copy__::h247d798631e651f6 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPermanent::__pymethod_get_name__::h54c3786cb03e1f4c in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPermanent::__pymethod_get_chosen__::ha919c790f191e1bc in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPermanent::__pymethod_get_colors__::h6add9364bae5e3f7 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPermanent::__pymethod_get_blocking__::hc97f6fe25b8fdee6 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPermanent::__pymethod_set_set_copy__::h082b06bb05bcd3f4 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPermanent::__pymethod_set_set_name__::h1d504017457f9517 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                ...
+            "__Py_NotImplementedStruct", referenced from:
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::EventTypeEnum::__pymethod___richcmp____::h9aa9aa60c7052050 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::EventTypeEnum::__pymethod___richcmp____::h9aa9aa60c7052050 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::EventTypeEnum::__pymethod___richcmp____::h9aa9aa60c7052050 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::EventTypeEnum::__pymethod___richcmp____::h9aa9aa60c7052050 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                ...
+            "__Py_TrueStruct", referenced from:
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$C$T2$C$T3$C$T4$RP$$GT$::into_py::h0ca9ccc10aac7cfb in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                pyo3::types::tuple::_$LT$impl$u20$pyo3..conversion..IntoPy$LT$pyo3..instance..Py$LT$pyo3..types..any..PyAny$GT$$GT$$u20$for$u20$$LP$T0$C$T1$C$T2$C$T3$C$T4$C$T5$RP$$GT$::into_py::hba6530bd06d0dca6 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::ActionEnum::__pymethod___richcmp____::hcf640fbbeda3e6cf in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                managym::python::bindings::PyPermanent::__pymethod_get_kicked__::heb3f3dd9005abff4 in managym.managym.beb06eb8988839fa-cgu.00.rcgu.o
+                ...
+          ld: symbol(s) not found for architecture arm64
+          clang: error: linker command failed with exit code 1 (use -v to see invocation)
+          
+
+error: could not compile `managym` (lib) due to 1 previous error

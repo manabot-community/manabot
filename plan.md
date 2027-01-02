@@ -322,3 +322,58 @@ Only Rust card tests changed. The installed extension, printings and snapshot fr
 - 25 focused card tests across a_c (2), m (12), n_r (6), s_z (5). The first Wish check tracked a different interchangeable copy in hand. Using cast_owned returns the actual cast object and the graveyard check now passes.
 - Rust handoff: conformance_tests 6, printings:: 4, catalog 69, observability 124, rules_tests oracle_rulings / mechanic_rulings / cr_citations 6, state_edit 29.
 - Python: test_check_scryfall, test_card_coverage_audit and test_input_readings 93 passed, text observation label or every_observed_field 20 passed. Batch report 22/22, no problems. Catalog rulings snapshot 2027-01-02T10:00:33.590+00:00, 19929 tested, 1 ignored, 353 needs, 1090 out of scope. Rulings and judge QA censuses both zero missing and zero stale.
+
+## card-perf at d324ea54d — optimize
+
+Only bench_states recipes changed since 7da96e925. mini-heart arm64, sccache, both shared locks in the order above, CARGO_BUILD_JOBS=1 per host and Work, RAYON_NUM_THREADS=2. Uninstrumented release examples with identical package selection, /usr/bin/time -l on binaries. Discarded first base run (shared target reused HEAD binary, identical checksum). Rebuilt git archive 0d8c52757 in isolated target and verified different executables and layouts. Use perf/isolated-*.log versus perf/head-*.log. CI Engine Budget owns paired Linux timing.
+
+| workload | base instructions | branch instructions | change | base / branch seconds |
+| --- | ---: | ---: | ---: | ---: |
+| bench_steps | 27,307,935,844 | 27,326,497,111 | +0.068% | 3.134 / 3.035 |
+| bench_search | 307,905,164,957 | 307,510,084,263 | −0.128% | 41.902 / 38.388 |
+
+Steps matched 512 games, 119452 steps, 0 capped, digest 143573614047661880. Search matched action counts, simulations, cap hits and score hashes across 40 decisions per seed, digests 315857608085864485 / 4742163620004439216 / 17561986124750677614. Small opposing deltas alone don't establish a broad regression.
+
+Ran cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- --sizes 4,8,16 --layers actions,step:cast,step:resolve,step:choice,observe,hypothesize flames-grants wish-routes ray-stun blaze-pairs forager-x outburst-depth extraction-zones. Timed runs and --allocations matched. Raw logs in .lf/scratch/perf. Median µs per operation.
+
+| board | checkpoint | layer | 4 | 8 | 16 |
+| --- | --- | --- | ---: | ---: | ---: |
+| flames-grants | granted | actions | 7.71 | 9.67 | 16.38 |
+| flames-grants | granted | step:cast | 17.08 | 15.83 | 16.62 |
+| flames-grants | granted | observe | 13.67 | 19.04 | 31.67 |
+| wish-routes | granted | actions | 6.42 | 12.83 | 25.75 |
+| wish-routes | granted | step:cast | 28.29 | 29.88 | 39.21 |
+| wish-routes | granted | observe | 8.83 | 11.42 | 17.96 |
+| ray-stun | resolve-batch | step:resolve | 77.04 | 128.25 | 279.12 |
+| ray-stun | resolution | step:resolve | 17.67 | 19.29 | 22.63 |
+| ray-stun | energy | step:choice | 15.25 | 16.50 | 20.08 |
+| ray-stun | first | step:choice | 12.08 | 13.63 | 16.92 |
+| ray-stun | last | step:choice | 16.42 | 18.25 | 23.96 |
+| blaze-pairs | priority | actions | 5.38 | 7.96 | 23.67 |
+| blaze-pairs | priority | step:cast | 21.12 | 30.75 | 61.96 |
+| blaze-pairs | priority | observe | 17.83 | 30.75 | 63.38 |
+| blaze-pairs | primary | step:choice | 13.38 | 18.25 | 34.08 |
+| blaze-pairs | dependent | step:choice | 21.88 | 27.00 | 48.79 |
+| forager-x | payment | step:choice | 19.46 | 18.12 | 20.00 |
+| forager-x | targets | step:choice | 17.33 | 17.17 | 18.12 |
+| outburst-depth | resolution-trigger | step:resolve | 24.04 | 27.58 | 36.83 |
+| outburst-depth | bottom | step:choice | 20.08 | 27.38 | 47.75 |
+| outburst-depth | resolution-anthem | step:resolve | 17.37 | 19.38 | 24.29 |
+| extraction-zones | resolution | step:resolve | 25.21 | 24.96 | 29.46 |
+| extraction-zones | pick | step:choice | 23.33 | 23.96 | 28.92 |
+| extraction-zones | pick | hypothesize | 997.50 | 1235.46 | 1736.08 |
+| extraction-zones | finish | step:choice | 12.17 | 12.46 | 13.54 |
+
+Digest c50c0f45ac086c42fdbbbd1e20f9fa72769ceaa9cbb49d43ac589cb6838bac9a
+
+### engine-measure scope
+
+- ray-stun --sizes 4,8,16,32,64 --layers step:resolve,step:choice with and without --allocations matched b445591c2c928a5d9a6e72cd3ebffc05d259e064046134f623859086e89c7009. Full sequence 6/10/18/34/67 steps (65 amounts require a grouped choice), 73.58/123.54/268.25/727.62/2393.04 µs, 135274/293558/793254/2494334/8862968 bytes, 441/866/2019/5386/16355 allocations. Tap alone 16.83/18.50/22.12/30.00/46.21 µs. Full sequence is superlinear. The legal shrinking choices total N(N+1)/2 candidates. Preserve them all. Isolate redundant copying of tapped appearances in parent, child and suspended frames, including projection and forks. Compare same pick count with a shared selection control. General available_selections rescans and chosen sets belong to engine-performance if confirmed independently. Blaze priority also bends (repeat 5.42/7.88/23.29 µs) with increasing distinct loyalty abilities. Compare identical board without Blaze before attributing that to dependent targeting.
+- Unrelated spells pay real overhead. flow/decision.rs choose_value_scope allocates child.results_mut() whenever parent results exist even if tapped is empty. Reproduce with Thanos, the Mad Titan power-up (PutCounters then ChooseValue parity). Avoid this empty allocation. flow/resolution.rs Effect::Tap walks remaining effects via reads_tapped_this_way even for Freeze in Place (PutCounters then Scry). Measure an absent-reader fast path. Release size_of on both builds gives Frame 720 unchanged, boxed FrameResults 304 → 328 bytes per materialization. The distinct CR 701.26a Vec<ObjectId> costs 24 bytes. Compare immutable Arc<[ObjectId]> (16 bytes, shares clones, construction and reference-count cost) or optional boxed Vec (8 bytes, extra allocation when used). Keep tapped separate from damaged, moved and selected. Preserve exact identities, empty omission, both viewer layouts, sampling, digest and replay. No additional Work per brief.
+
+### Blocking Wish projection finding
+
+Supplementary benchmark,python --layers policy-viewers exercises both viewers and both card_frames layouts. Linked the local CPython 3.13 library explicitly after macOS extension-module linking left unresolved Python symbols (perf/policy.sh and link-python). Six boards passed at all three sizes including Past in Flames 100.75/141.71/232.21 µs. Wish fails independently with bench_states --sizes 4 --layers policy-viewers wish-routes (perf/wish.log). src/policy_input/mod.rs:1389 reports "offer names a card outside the viewer's board". No valid Wish policy timing. objects.rs sideboard adds live objects for Learn and selection but priority CastSpell/PlayLand offers need visible objects too. Resolve before handoff. Verify both layouts for acting and waiting seats with two Wishes, playable land, spell and MDFC, distinct limited routes, closed roster privacy, no duplicate counts and spending one grant. This step deliberately left engine code unchanged.
+
+Initial setup misses were corrected by removing a free cast from Flames and paying both Wishes in red with explicit second hand identity. Ray follows grouped payment choices at 64. cargo fmt --all -- --check and git diff --check clean.
+

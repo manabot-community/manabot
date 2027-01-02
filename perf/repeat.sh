@@ -1,0 +1,2 @@
+set -e
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 RUSTC_WRAPPER=sccache RAYON_NUM_THREADS=2 perl -e 'alarm 285; exec @ARGV' -- .lf/scratch/perf/states --sizes 4,8,16 --layers "${LAYERS:-actions,step:cast,step:resolve,step:choice,observe,hypothesize}" flames-grants wish-routes ray-stun blaze-pairs forager-x outburst-depth extraction-zones "$@"

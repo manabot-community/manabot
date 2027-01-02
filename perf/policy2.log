@@ -1,0 +1,8 @@
+   Compiling managym v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym)
+   Compiling managym-test-support v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 55.28s
+     Running `managym/target/release/examples/bench_states --sizes 4,8,16 --layers policy-viewers flames-grants wish-routes ray-stun blaze-pairs forager-x outburst-depth extraction-zones`
+
+thread 'main' (188385985) panicked at examples/bench_states.rs:3800:88:
+called `Result::unwrap()` on an `Err` value: Projection { site: "src/policy_input/mod.rs:1389", message: "offer names a card outside the viewer's board" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
