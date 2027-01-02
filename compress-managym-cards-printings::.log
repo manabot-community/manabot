@@ -1,0 +1,20 @@
+   Compiling managym v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym)
+   Compiling managym-cards v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.53s
+     Running unittests src/lib.rs (target/debug/deps/managym_cards-96851fd61800d3db)
+
+running 4 tests
+test printings::tests::printing_records_accept_union_merge_order ... ok
+
+thread 'printings::tests::printing_records_reject_duplicate_definition_keys' (188218241) panicked at cards/src/printings.rs:127:13:
+duplicate definition key abc.alpha
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test printings::tests::printing_records_reject_duplicate_definition_keys - should panic ... ok
+
+thread 'printings::tests::printing_records_reject_duplicate_oracle_ids_across_sets' (188218242) panicked at cards/src/printings.rs:132:13:
+xyz.beta: duplicate Oracle ID 22222222-2222-2222-2222-222222222222
+test printings::tests::printing_records_reject_duplicate_oracle_ids_across_sets - should panic ... ok
+test printings::tests::printing_records_cover_the_catalog_and_all_shards ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+

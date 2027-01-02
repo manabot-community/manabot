@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Card Review — MTGO Modern 4 (22 Cards)</title>
+<title>Card Review (Pass 2) — MTGO Modern 4 (22 Cards)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1217,14 +1217,44 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Card Review — MTGO Modern 4 (22 Cards)</h1>
+<h1>Card Review (Pass 2) — MTGO Modern 4 (22 Cards)</h1>
 
 <p><strong>Area &amp; setup:</strong> MTGO Modern 4 card batch (22 Modern staples and 1 Bird token across 14 sets) plus two local rules-engine additions (<code>ObjectSelector::TappedThisWay</code> and off-battlefield <code>PlayerSelector::TargetOwner</code>), serving two-seat constructed play with sideboards across native self-play/search (<code>PolicyInput</code> in both <code>card_frames</code> modes, deterministic <code>state_digest</code>, fork/possible-world rebinding), LLM <code>text_observation</code>, and local Academy play on <code>mini-heart</code> under <code>0.4.x</code> compatibility.</p>
 
-<p><strong>Verdict:</strong> <code>iterate</code>. All 22 assigned Oracle IDs are admitted and pass batch coverage, Oracle rulings census, Judge Q&amp;A census, public API, formatting, and Python handoff suites, but four concrete defects meet the <code>## Review targets</code> bar: <code>FrameResults.tapped</code> is only half-wired across hashing, observation/policy projection, and rebinding; <code>mh3.disciple_of_freyalise</code> reads <code>Moved</code> instead of <code>Departed</code> (CR 608.2h bug masked by a reused witness); <code>afr.wish</code> is invisible to <code>accesses_outside_game</code> in <code>PolicyInput</code>; and several ruling witnesses and dual-land/contract checks do not verify the behavior they cite.</p>
+<p><strong>Verdict:</strong> <code>advance</code>. All four blocking review targets from Pass 1 are closed across commits <code>092688daf</code>–<code>e319dbecf</code>, and every Rust and Python card-batch handoff check passes at <code>HEAD</code> (<code>e319dbecf</code>).</p>
 
-<h2>Review targets</h2>
-<p>Pass 1 had no prior <code>## Review targets</code> in <code>.lf/scratch/plan.md</code>. Four new blocking targets have been written to the top of <code>.lf/scratch/plan.md</code> for the next <code>card-implement</code> pass.</p>
+<h2>Review targets (Pass 1 &rarr; Pass 2)</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Target</th>
+      <th>Status</th>
+      <th>Evidence at <code>e319dbecf</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1. Finish <code>ObjectSelector::TappedThisWay</code> / <code>FrameResults.tapped</code> across enum order, gating, hashing, projection, and rebinding</td>
+      <td><strong>Met</strong></td>
+      <td>Appended after <code>GraveyardTopMatching</code> (<code>ability.rs</code>); gated on <code>reads_tapped_this_way(frame)</code> (<code>decision.rs</code>, <code>resolution.rs</code>); hashed in <code>CanonicalFrame.tapped</code> (<code>state/hash/frame.rs</code>); projected via <code>field::TAPPED</code> (<code>effect_execution.rs</code>) and <code>AnswerLabel::Tapped</code> (<code>policy_input/execution.rs</code>); rebound in <code>selection_sampling.rs</code>. Verified by <code>execution_field_values_match_the_catalog</code> and <code>suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest</code>.</td>
+    </tr>
+    <tr>
+      <td>2. Fix <code>mh3.disciple_of_freyalise</code> to read <code>Departed</code> LKI power (CR 608.2h, 400.7)</td>
+      <td><strong>Met</strong></td>
+      <td>Switched <code>Remember(Moved)</code> &rarr; <code>Remember(Departed)</code> in <code>mh3.json</code>; added pumped-creature, token, and declined-sacrifice witnesses in <code>mh3.rs</code>; relinked ruling <code data-no-check>8b84b43cef26</code> in <code>mh3.jsonl</code>.</td>
+    </tr>
+    <tr>
+      <td>3. Recognize <code>PlayScope::OutsideGame</code> in <code>accesses_outside_game</code> and add <code>afr.wish</code> outward-contract witnesses</td>
+      <td><strong>Met</strong></td>
+      <td>Added <code>PlayScope::OutsideGame</code> in <code>compiler/deps.rs</code> and <code>content_pack.rs</code>; verified by <code>outside_game_access_matches_the_catalog_programs</code>, <code>input_wish_projects_the_sideboard_to_its_owner_only</code> (both <code>card_frames</code>, closed decklists, owner-only), and <code>two_wishes_grant_two_independent_outside_game_plays_that_expire</code> (two plays, expiry, cold restore, zero opponent leak).</td>
+    </tr>
+    <tr>
+      <td>4. Tighten loose ruling witnesses, dual-land payment checks, and full handoff verification</td>
+      <td><strong>Met</strong></td>
+      <td>Added directed witnesses for <code>mom.wrenns_resolve</code>, <code>gtc.skullcrack</code> (replacement + prevention override), <code>Orderly Plaza</code> / <code>Inundated Archive</code> real colored mana payment, <code>zen.goblin_guide</code> top-card visibility, <code>nph.surgical_extraction</code> (hand reveal, departure fizzle, split-card name matching), and <code>mh2.foundation_breaker</code> (evoke trigger ordering + decline; shared hash <code data-no-check>12049a8e23ba</code> keeps its canonical summary across all 6 MH2 evoke cards per ledger validator invariant). All Rust and Python handoff checks verified at <code>e319dbecf</code>.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Domain vs. code concepts &amp; Noun inventory</h2>
 <table>
@@ -1240,14 +1270,14 @@ button.lf-mark-number {
     <tr>
       <td>Permanents whose status actually changed untapped &rarr; tapped during a <code>Tap</code> instruction (CR 701.26a, 608.2c)</td>
       <td><code>ObjectSelector::TappedThisWay</code> + <code>FrameResults.tapped</code></td>
-      <td><strong>Mismatch (half-wired):</strong> recorded in <code>resolution.rs</code> and marked in <code>interchangeable.rs</code>, but omitted from <code>CanonicalFrame</code> (<code>state/hash/frame.rs</code>), <code>effect_execution.rs</code>, <code>policy_input/execution.rs</code>, and <code>selection_sampling.rs</code>; inserted mid-enum in <code>ability.rs</code>; unconditionally populates <code>FrameResults</code> on every <code>Effect::Tap</code>.</td>
-      <td><strong>Keep &amp; finish:</strong> append variant at end of <code>ObjectSelector</code>, gate recording on <code>reads_tapped_this_way(frame)</code>, and wire hashing, projection, and rebinding.</td>
+      <td><strong>Aligned:</strong> append-only variant, recorded only when a subsequent instruction reads <code>TappedThisWay</code>, hashed in <code>CanonicalFrame</code>, projected to <code>Observation</code> and <code>PolicyInput</code> (acting-seat suspended frame), and rebound in possible-world sampling.</td>
+      <td><strong>Keep.</strong></td>
     </tr>
     <tr>
       <td>Last-known power of a sacrificed creature (CR 608.2h, 400.7)</td>
-      <td><code>ObjectSelector::Departed</code> (vs. <code>Moved</code>)</td>
-      <td><strong>Mismatch (wrong selector):</strong> <code>mh3.disciple_of_freyalise</code> uses <code>Remember(Moved)</code>, which captures the new graveyard object (printed power, and empty for sacrificed tokens) instead of battlefield LKI.</td>
-      <td><strong>Delete split:</strong> switch <code>mh3.disciple_of_freyalise</code> to <code>Remember(Departed)</code> like <code>otj.the_gitrog_ravenous_ride</code>.</td>
+      <td><code>ObjectSelector::Departed</code></td>
+      <td><strong>Aligned:</strong> <code>mh3.disciple_of_freyalise</code> shares <code>Remember(Departed)</code> with <code>otj.the_gitrog_ravenous_ride</code>; split closed.</td>
+      <td><strong>Keep.</strong></td>
     </tr>
     <tr>
       <td>Owner of a targeted card in graveyard or exile (CR 108.3)</td>
@@ -1258,8 +1288,8 @@ button.lf-mark-number {
     <tr>
       <td>Sideboard play permission from outside the game (CR 400.11a)</td>
       <td><code>PlayScope::OutsideGame</code> + <code>accesses_outside_game</code></td>
-      <td><strong>Mismatch (compiler omission):</strong> <code>PlayScope::OutsideGame</code> works at resolution, but <code>compiler/deps.rs</code> only sets <code>accesses_outside_game</code> for <code>Effect::Learn</code> and <code>ObjectSelector::OutsideGame</code>, so <code>PolicyInput</code> hides the caster's sideboard while <code>Wish</code> is in hand or deck.</td>
-      <td><strong>Keep &amp; finish:</strong> set <code>accesses_outside_game</code> on <code>PlayScope::OutsideGame</code> in <code>compiler/deps.rs</code> and <code>content_pack.rs</code>.</td>
+      <td><strong>Aligned:</strong> compiler dependency analysis and catalog parity check recognize <code>PlayScope::OutsideGame</code> alongside <code>Effect::Learn</code> and <code>ObjectSelector::OutsideGame</code>.</td>
+      <td><strong>Keep.</strong></td>
     </tr>
     <tr>
       <td>2/2 blue Bird creature token with flying (<code>tths</code> #4)</td>
@@ -1270,289 +1300,91 @@ button.lf-mark-number {
   </tbody>
 </table>
 
-<h2>Biggest mismatch &amp; recommendation</h2>
-<p><strong>Two-decision proof of disappeared public state on <code>Suppression Ray</code>:</strong></p>
-<ol>
-  <li><strong>Decision 1 (priority before resolution):</strong> Opponent controls untapped creature <em>A</em> and already-tapped creature <em>B</em>. Both seats see <code>A.tapped = false</code> and <code>B.tapped = true</code>.</li>
-  <li><strong>Decision 2 (<code>ChooseEntryValue</code>: pay <code>0..=K</code> energy):</strong> <code>Effect::Tap</code> has already run, so <em>A</em> and <em>B</em> are now both <code>tapped = true</code> on the battlefield. The queued <code>SelectCards { from: TappedThisWay, max: ChosenNumber }</code> can stun only <em>A</em>, never <em>B</em>.</li>
-  <li><strong>What disappears:</strong> Because <code>FrameResults.tapped</code> is missing from <code>effect_execution.rs</code>, <code>policy_input/execution.rs</code>, and <code>state/hash/frame.rs</code>, neither the neural policy nor <code>text_observation</code>/Academy can tell <em>A</em> from <em>B</em> at Decision 2, and two states with different <code>results.tapped</code> collide on <code>state_digest</code>.</li>
-</ol>
-
+<h2>Resolved mismatch: <code>FrameResults.tapped</code> end-to-end wiring</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current: <code>FrameResults.tapped</code> omitted from hash, projection, and rebinding</h4>
-    <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:5050-5075</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5049,6 +5052,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5049" data-line="5052"><td class="lf-ln lf-ln-old">5049</td><td class="lf-ln lf-ln-new">5052</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5050" data-line="5053"><td class="lf-ln lf-ln-old">5050</td><td class="lf-ln lf-ln-new">5053</td><td class="lf-sign"> </td><td>            Effect::Tap { what } =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5051" data-line="5054"><td class="lf-ln lf-ln-old">5051</td><td class="lf-ln lf-ln-new">5054</td><td class="lf-sign"> </td><td>                self.break_simultaneous_batch();</td></tr>
-<tr class="lf-add lf-code-row" data-line="5055"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5055</td><td class="lf-sign">+</td><td>                frame.results_mut().tapped.clear();</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Unconditionally allocates FrameResults and records tapped on every Effect::Tap, even when no later instruction reads TappedThisWay.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5052" data-line="5056"><td class="lf-ln lf-ln-old">5052</td><td class="lf-ln lf-ln-new">5056</td><td class="lf-sign"> </td><td>                for id in self.selected_permanents(what, frame) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5053" data-line="5057"><td class="lf-ln lf-ln-old">5053</td><td class="lf-ln lf-ln-new">5057</td><td class="lf-sign"> </td><td>                    let by = match (</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5054" data-line="5058"><td class="lf-ln lf-ln-old">5054</td><td class="lf-ln lf-ln-new">5058</td><td class="lf-sign"> </td><td>                        frame.scope().selected_by_each,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -5059,7 +5063,11 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5059" data-line="5063"><td class="lf-ln lf-ln-old">5059</td><td class="lf-ln lf-ln-new">5063</td><td class="lf-sign"> </td><td>                            .map_or(frame.actor, |permanent| permanent.controller),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5060" data-line="5064"><td class="lf-ln lf-ln-old">5060</td><td class="lf-ln lf-ln-new">5064</td><td class="lf-sign"> </td><td>                        _ =&gt; frame.actor,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5061" data-line="5065"><td class="lf-ln lf-ln-old">5061</td><td class="lf-ln lf-ln-new">5065</td><td class="lf-sign"> </td><td>                    };</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="5062"><td class="lf-ln lf-ln-old">5062</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.tap_in_batch(id, false, Some(by));</td></tr>
-<tr class="lf-add lf-code-row" data-line="5066"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5066</td><td class="lf-sign">+</td><td>                    if self.tap_in_batch(id, false, Some(by)) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5067"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5067</td><td class="lf-sign">+</td><td>                        if let Some(object) = self.permanent_object(id) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5068"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5068</td><td class="lf-sign">+</td><td>                            frame.results_mut().tapped.push(object);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5069"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5069</td><td class="lf-sign">+</td><td>                        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5070"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5070</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5063" data-line="5071"><td class="lf-ln lf-ln-old">5063</td><td class="lf-ln lf-ln-new">5071</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5064" data-line="5072"><td class="lf-ln lf-ln-old">5064</td><td class="lf-ln lf-ln-new">5072</td><td class="lf-sign"> </td><td>                None</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5065" data-line="5073"><td class="lf-ln lf-ln-old">5065</td><td class="lf-ln lf-ln-new">5073</td><td class="lf-sign"> </td><td>            }</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/agent/effect_execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/effect_execution.rs</span><span class="lf-codeblock-range">:2620-2628</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2620"><td class="lf-ln lf-ln-single">2620</td><td>        );</td></tr>
-<tr class="lf-code-row" data-line="2621"><td class="lf-ln lf-ln-single">2621</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="2622"><td class="lf-ln lf-ln-single">2622</td><td>    out.objects(field::THIS_WAY, &amp;results.this_way);</td></tr>
-<tr class="lf-code-row" data-line="2623"><td class="lf-ln lf-ln-single">2623</td><td>    out.objects(field::DAMAGED, &amp;results.damaged);</td></tr>
-<tr class="lf-code-row" data-line="2624"><td class="lf-ln lf-ln-single">2624</td><td>    out.objects(field::CREATED, &amp;scope.created);</td></tr>
-<tr class="lf-code-row" data-line="2625"><td class="lf-ln lf-ln-single">2625</td><td>    if let Some(army) = results.amassed {</td></tr>
-<tr class="lf-code-row" data-line="2626"><td class="lf-ln lf-ln-single">2626</td><td>        out.objects(field::AMASSED, &amp;[army]);</td></tr>
-<tr class="lf-code-row" data-line="2627"><td class="lf-ln lf-ln-single">2627</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="2628"><td class="lf-ln lf-ln-single">2628</td><td>    if let Some(source) = &amp;scope.selected_from {</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/state/hash/frame.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/state/hash/frame.rs</span><span class="lf-codeblock-range">:390-412</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="390"><td class="lf-ln lf-ln-single">390</td><td>            this_way: &amp;results.this_way,</td></tr>
-<tr class="lf-code-row" data-line="391"><td class="lf-ln lf-ln-single">391</td><td>            hidden_this_way: &amp;results.hidden_this_way,</td></tr>
-<tr class="lf-code-row" data-line="392"><td class="lf-ln lf-ln-single">392</td><td>            damaged: &amp;results.damaged,</td></tr>
-<tr class="lf-code-row" data-line="393"><td class="lf-ln lf-ln-single">393</td><td>            damaged_players: results.damaged_players,</td></tr>
-<tr class="lf-code-row" data-line="394"><td class="lf-ln lf-ln-single">394</td><td>            selected: &amp;scope.selected,</td></tr>
-<tr class="lf-code-row" data-line="395"><td class="lf-ln lf-ln-single">395</td><td>            unselected: &amp;scope.unselected,</td></tr>
-<tr class="lf-code-row" data-line="396"><td class="lf-ln lf-ln-single">396</td><td>            selected_from: &amp;scope.selected_from,</td></tr>
-<tr class="lf-code-row" data-line="397"><td class="lf-ln lf-ln-single">397</td><td>            moved: &amp;results.moved,</td></tr>
-<tr class="lf-code-row" data-line="398"><td class="lf-ln lf-ln-single">398</td><td>            moved_from: &amp;results.moved_from,</td></tr>
-<tr class="lf-code-row" data-line="399"><td class="lf-ln lf-ln-single">399</td><td>            departed_pt: &amp;results.departed_pt,</td></tr>
-<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>            selected_revealed: scope.selected_revealed,</td></tr>
-<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>            selected_library_top: scope.selected_library_top,</td></tr>
-<tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>            selected_by_each: scope.selected_by_each,</td></tr>
-<tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>            heads: results.heads,</td></tr>
-<tr class="lf-code-row" data-line="404"><td class="lf-ln lf-ln-single">404</td><td>            die_result: results.die_result,</td></tr>
-<tr class="lf-code-row" data-line="405"><td class="lf-ln lf-ln-single">405</td><td>            counters_put: results.counters_put,</td></tr>
-<tr class="lf-code-row" data-line="406"><td class="lf-ln lf-ln-single">406</td><td>            suspected: results.suspected,</td></tr>
-<tr class="lf-code-row" data-line="407"><td class="lf-ln lf-ln-single">407</td><td>            counters_put_on: &amp;results.counters_put_on,</td></tr>
-<tr class="lf-code-row" data-line="408"><td class="lf-ln lf-ln-single">408</td><td>            iterating_colors: self.iterating_colors(),</td></tr>
-<tr class="lf-code-row" data-line="409"><td class="lf-ln lf-ln-single">409</td><td>            chosen: &amp;results.chosen,</td></tr>
-<tr class="lf-code-row" data-line="410"><td class="lf-ln lf-ln-single">410</td><td>            created: &amp;scope.created,</td></tr>
-<tr class="lf-code-row" data-line="411"><td class="lf-ln lf-ln-single">411</td><td>            amassed: &amp;results.amassed,</td></tr>
-<tr class="lf-code-row" data-line="412"><td class="lf-ln lf-ln-single">412</td><td>            exile_piles: &amp;results.exile_piles,</td></tr>
-</tbody></table></div></div>
+    <h4>Pass 1: half-wired <code>FrameResults.tapped</code></h4>
+    <p><code>ObjectSelector::TappedThisWay</code> sat mid-enum, every <code>Effect::Tap</code> allocated <code>FrameResults</code>, and <code>results.tapped</code> was absent from <code>CanonicalFrame</code>, <code>effect_execution.rs</code>, <code>policy_input/execution.rs</code>, and <code>selection_sampling.rs</code>.</p>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended: gate on <code>reads_tapped_this_way</code> and wire all four owners</h4>
-    <ul>
-      <li><strong><code>resolution.rs</code>:</strong> populate <code>frame.results_mut().tapped</code> only when <code>reads_tapped_this_way(frame)</code> holds (matching <code>reads_damaged_players</code> in <code>decision.rs:1199</code>), keeping unrelated <code>Tap</code> frames and digests untouched.</li>
-      <li><strong><code>state/hash/frame.rs</code>:</strong> serialize <code>tapped: &amp;'a Vec&lt;ObjectId&gt;</code> with <code>#[serde(skip_serializing_if = "Vec::is_empty")]</code> and <code>exact</code>.</li>
-      <li><strong><code>agent/effect_execution.rs</code>:</strong> emit <code>out.objects(field::TAPPED, &amp;results.tapped)</code> beside <code>field::DAMAGED</code>.</li>
-      <li><strong><code>policy_input/execution.rs</code>:</strong> in <code>resolving_node</code>, emit <code>AnswerLabel::Tapped</code> edges (existing vocabulary word — zero frozen-input drift) for <code>frame.results().tapped</code>.</li>
-      <li><strong><code>selection_sampling.rs</code>:</strong> call <code>rebind(results.tapped.iter_mut(), objects)</code> beside <code>results.damaged</code>.</li>
-      <li><strong><code>state/src/ability.rs</code>:</strong> move <code>ObjectSelector::TappedThisWay</code> to the end of <code>enum ObjectSelector</code> (after <code>GraveyardTopMatching</code>).</li>
-    </ul>
+    <h4>Pass 2 (<code>092688daf</code>): gated and wired across all owners</h4>
+    <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:5050-5076</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -5049,6 +5052,10 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5049" data-line="5052"><td class="lf-ln lf-ln-old">5049</td><td class="lf-ln lf-ln-new">5052</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5050" data-line="5053"><td class="lf-ln lf-ln-old">5050</td><td class="lf-ln lf-ln-new">5053</td><td class="lf-sign"> </td><td>            Effect::Tap { what } =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5051" data-line="5054"><td class="lf-ln lf-ln-old">5051</td><td class="lf-ln lf-ln-new">5054</td><td class="lf-sign"> </td><td>                self.break_simultaneous_batch();</td></tr>
+<tr class="lf-add lf-code-row" data-line="5055"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5055</td><td class="lf-sign">+</td><td>                let record = super::decision::reads_tapped_this_way(frame);</td></tr>
+<tr class="lf-add lf-code-row" data-line="5056"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5056</td><td class="lf-sign">+</td><td>                if record {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5057"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5057</td><td class="lf-sign">+</td><td>                    frame.results_mut().tapped.clear();</td></tr>
+<tr class="lf-add lf-code-row" data-line="5058"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5058</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5052" data-line="5059"><td class="lf-ln lf-ln-old">5052</td><td class="lf-ln lf-ln-new">5059</td><td class="lf-sign"> </td><td>                for id in self.selected_permanents(what, frame) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5053" data-line="5060"><td class="lf-ln lf-ln-old">5053</td><td class="lf-ln lf-ln-new">5060</td><td class="lf-sign"> </td><td>                    let by = match (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5054" data-line="5061"><td class="lf-ln lf-ln-old">5054</td><td class="lf-ln lf-ln-new">5061</td><td class="lf-sign"> </td><td>                        frame.scope().selected_by_each,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -5059,7 +5066,11 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5059" data-line="5066"><td class="lf-ln lf-ln-old">5059</td><td class="lf-ln lf-ln-new">5066</td><td class="lf-sign"> </td><td>                            .map_or(frame.actor, |permanent| permanent.controller),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5060" data-line="5067"><td class="lf-ln lf-ln-old">5060</td><td class="lf-ln lf-ln-new">5067</td><td class="lf-sign"> </td><td>                        _ =&gt; frame.actor,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5061" data-line="5068"><td class="lf-ln lf-ln-old">5061</td><td class="lf-ln lf-ln-new">5068</td><td class="lf-sign"> </td><td>                    };</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="5062"><td class="lf-ln lf-ln-old">5062</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.tap_in_batch(id, false, Some(by));</td></tr>
+<tr class="lf-add lf-code-row" data-line="5069"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5069</td><td class="lf-sign">+</td><td>                    if self.tap_in_batch(id, false, Some(by)) &amp;&amp; record {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5070"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5070</td><td class="lf-sign">+</td><td>                        if let Some(object) = self.permanent_object(id) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5071"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5071</td><td class="lf-sign">+</td><td>                            frame.results_mut().tapped.push(object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="5072"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5072</td><td class="lf-sign">+</td><td>                        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="5073"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5073</td><td class="lf-sign">+</td><td>                    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5063" data-line="5074"><td class="lf-ln lf-ln-old">5063</td><td class="lf-ln lf-ln-new">5074</td><td class="lf-sign"> </td><td>                }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5064" data-line="5075"><td class="lf-ln lf-ln-old">5064</td><td class="lf-ln lf-ln-new">5075</td><td class="lf-sign"> </td><td>                None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5065" data-line="5076"><td class="lf-ln lf-ln-old">5065</td><td class="lf-ln lf-ln-new">5076</td><td class="lf-sign"> </td><td>            }</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/src/state/hash/frame.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/state/hash/frame.rs</span><span class="lf-codeblock-range">:110-120</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -112,6 +112,9 @@ struct CanonicalFrame&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="112" data-line="112"><td class="lf-ln lf-ln-old">112</td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="113" data-line="113"><td class="lf-ln lf-ln-old">113</td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign"> </td><td>    #[serde(serialize_with = &quot;crate::state::game_object::exact&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="114" data-line="114"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign"> </td><td>    damaged: &amp;&#39;a Vec&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>    #[serde(serialize_with = &quot;crate::state::game_object::exact&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>    tapped: &amp;&#39;a Vec&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="115" data-line="118"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;is_no_player&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="116" data-line="119"><td class="lf-ln lf-ln-old">116</td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign"> </td><td>    damaged_players: [bool; 2],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="117" data-line="120"><td class="lf-ln lf-ln-old">117</td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/src/policy_input/execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/policy_input/execution.rs</span><span class="lf-codeblock-range">:182-194</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -184,6 +184,11 @@ impl Projection&lt;&#39;_&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="184" data-line="184"><td class="lf-ln lf-ln-old">184</td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign"> </td><td>                self.object_edge(node, object, answer(AnswerLabel::Selected));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="185" data-line="185"><td class="lf-ln lf-ln-old">185</td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="186" data-line="186"><td class="lf-ln lf-ln-old">186</td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>        if let Some(results) = &amp;frame.results {</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>            for &amp;object in &amp;results.tapped {</td></tr>
+<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>                self.object_edge(node, object, answer(AnswerLabel::Tapped));</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="187" data-line="192"><td class="lf-ln lf-ln-old">187</td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign"> </td><td>        match (&amp;frame.return_to, frame.active_root()) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="188" data-line="193"><td class="lf-ln lf-ln-old">188</td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign"> </td><td>            (ReturnAction::Event(event), _) =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="189" data-line="194"><td class="lf-ln lf-ln-old">189</td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign"> </td><td>                let (_, word, player) =</td></tr>
+</tbody></table></div></div>
   
   </div>
 </div>
 
 
-<h2>Findings &amp; open questions</h2>
-
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Finish FrameResults.tapped across hashing, PolicyInput/Observation, rebinding, and enum order</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em>. Blocks rules-state authority (<code>state_digest</code> collisions at <code>Suppression Ray</code>'s energy choice) and cross-consumer visibility (disappeared public fact in <code>PolicyInput</code>, <code>text_observation</code>, and Academy).</p>
-  <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:4808-4820</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -4810,6 +4810,9 @@ pub enum ObjectSelector {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4810" data-line="4810"><td class="lf-ln lf-ln-old">4810</td><td class="lf-ln lf-ln-new">4810</td><td class="lf-sign"> </td><td>    /// to, as they still exist (&quot;a creature dealt damage this way&quot;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4811" data-line="4811"><td class="lf-ln lf-ln-old">4811</td><td class="lf-ln lf-ln-new">4811</td><td class="lf-sign"> </td><td>    /// prevented damage deals none.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4812" data-line="4812"><td class="lf-ln lf-ln-old">4812</td><td class="lf-ln lf-ln-new">4812</td><td class="lf-sign"> </td><td>    DamagedThisWay,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4813"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4813</td><td class="lf-sign">+</td><td>    /// The permanents the scope&#39;s latest `Tap` instruction actually tapped</td></tr>
-<tr class="lf-add lf-code-row" data-line="4814"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4814</td><td class="lf-sign">+</td><td>    /// (CR 701.26a): one already tapped is not tapped this way.</td></tr>
-<tr class="lf-add lf-code-row" data-line="4815"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4815</td><td class="lf-sign">+</td><td>    TappedThisWay,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Inserted mid-enum between DamagedThisWay and DrawnThisTurn; append after GraveyardTopMatching to keep CatalogBin variant tags append-only.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4813" data-line="4816"><td class="lf-ln lf-ln-old">4813</td><td class="lf-ln lf-ln-new">4816</td><td class="lf-sign"> </td><td>    /// The cards in your hand that you drew this turn (CR 121.1).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4814" data-line="4817"><td class="lf-ln lf-ln-old">4814</td><td class="lf-ln lf-ln-new">4817</td><td class="lf-sign"> </td><td>    DrawnThisTurn,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4815" data-line="4818"><td class="lf-ln lf-ln-old">4815</td><td class="lf-ln lf-ln-new">4818</td><td class="lf-sign"> </td><td>    /// Exact objects chosen by the enclosing SelectObjects operation.</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/flow/selection_sampling.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/selection_sampling.rs</span><span class="lf-codeblock-range">:1276-1286</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1276"><td class="lf-ln lf-ln-single">1276</td><td>            );</td></tr>
-<tr class="lf-code-row" data-line="1277"><td class="lf-ln lf-ln-single">1277</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1278"><td class="lf-ln lf-ln-single">1278</td><td>        if let Some(results) = &amp;mut frame.results {</td></tr>
-<tr class="lf-code-row" data-line="1279"><td class="lf-ln lf-ln-single">1279</td><td>            rebind(results.moved.iter_mut(), objects);</td></tr>
-<tr class="lf-code-row" data-line="1280"><td class="lf-ln lf-ln-single">1280</td><td>            rebind(results.this_way.iter_mut(), objects);</td></tr>
-<tr class="lf-code-row" data-line="1281"><td class="lf-ln lf-ln-single">1281</td><td>            rebind(results.damaged.iter_mut(), objects);</td></tr>
-<tr class="lf-code-row" data-line="1282"><td class="lf-ln lf-ln-single">1282</td><td>            rebind(results.exile_piles.iter_mut().flatten().flatten(), objects);</td></tr>
-<tr class="lf-code-row" data-line="1283"><td class="lf-ln lf-ln-single">1283</td><td>            if results</td></tr>
-<tr class="lf-code-row" data-line="1284"><td class="lf-ln lf-ln-single">1284</td><td>                .moved_from</td></tr>
-<tr class="lf-code-row" data-line="1285"><td class="lf-ln lf-ln-single">1285</td><td>                .iter()</td></tr>
-<tr class="lf-code-row" data-line="1286"><td class="lf-ln lf-ln-single">1286</td><td>                .any(|d| objects.get(&amp;d.object).is_some_and(|&amp;id| id != d.object))</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f1" data-label="Finish FrameResults.tapped across hashing, PolicyInput/Observation, rebinding, and enum order">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix mh3.disciple_of_freyalise to read Departed LKI power instead of Remember(Moved)</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em>. Direct CR 608.2h / 400.7 rules bug: <code>Remember(Moved)</code> captures the new graveyard object (printed power, and empty for sacrificed tokens that cease to exist under CR 111.7). Compare with <code>otj.the_gitrog_ravenous_ride</code> (<code>otj.json:9475</code>), which uses <code>{"effect": "Remember", "what": "Departed"}</code>. Oracle ruling <code data-no-check>8b84b43cef26</code> reused Gitrog's test, hiding the defect.</p>
-  <div class="lf-codeblock" data-path="managym/cards/data/mh3.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/mh3.json</span><span class="lf-codeblock-range">:912-932</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -801,6 +838,112 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="912"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">912</td><td class="lf-sign">+</td><td>                  &quot;card_type&quot;: &quot;Creature&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="913"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">913</td><td class="lf-sign">+</td><td>                },</td></tr>
-<tr class="lf-add lf-code-row" data-line="914"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">914</td><td class="lf-sign">+</td><td>                &quot;except&quot;: &quot;This&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="915"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">915</td><td class="lf-sign">+</td><td>              },</td></tr>
-<tr class="lf-add lf-code-row" data-line="916"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">916</td><td class="lf-sign">+</td><td>              &quot;optional&quot;: true</td></tr>
-<tr class="lf-add lf-code-row" data-line="917"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">917</td><td class="lf-sign">+</td><td>            },</td></tr>
-<tr class="lf-add lf-code-row" data-line="918"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">918</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="919"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">919</td><td class="lf-sign">+</td><td>              &quot;effect&quot;: &quot;If&quot;,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Change "Moved" to "Departed" and add a directed witness sacrificing a pumped creature and a creature token.</td></tr>
-<tr class="lf-add lf-code-row" data-line="920"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">920</td><td class="lf-sign">+</td><td>              &quot;condition&quot;: &quot;Moved&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="921"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">921</td><td class="lf-sign">+</td><td>              &quot;then&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="922"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">922</td><td class="lf-sign">+</td><td>                {&quot;effect&quot;: &quot;Remember&quot;, &quot;what&quot;: &quot;Moved&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="923"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">923</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-add lf-code-row" data-line="924"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">924</td><td class="lf-sign">+</td><td>                  &quot;effect&quot;: &quot;GainLife&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="925"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">925</td><td class="lf-sign">+</td><td>                  &quot;amount&quot;: {&quot;value&quot;: &quot;Property&quot;, &quot;of&quot;: &quot;Remembered&quot;, &quot;property&quot;: &quot;Power&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="926"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">926</td><td class="lf-sign">+</td><td>                },</td></tr>
-<tr class="lf-add lf-code-row" data-line="927"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">927</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-add lf-code-row" data-line="928"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">928</td><td class="lf-sign">+</td><td>                  &quot;effect&quot;: &quot;DrawCards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="929"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">929</td><td class="lf-sign">+</td><td>                  &quot;count&quot;: {&quot;value&quot;: &quot;Property&quot;, &quot;of&quot;: &quot;Remembered&quot;, &quot;property&quot;: &quot;Power&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="930"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">930</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="931"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">931</td><td class="lf-sign">+</td><td>              ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="932"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">932</td><td class="lf-sign">+</td><td>            }</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f2" data-label="Fix mh3.disciple_of_freyalise to read Departed LKI power instead of Remember(Moved)">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Recognize PlayScope::OutsideGame in accesses_outside_game for Wish</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em>. <code>PolicyInput</code> gates sideboard card-count nodes on <code>accesses_outside_game</code> (<code>policy_input/objects.rs:424-435</code>), which currently checks only <code>Effect::Learn</code> and <code>ObjectSelector::OutsideGame</code>. While <code>Wish</code> sits in hand or deck, the neural policy cannot see its own sideboard.</p>
-  <div class="lf-codeblock" data-path="managym/src/compiler/deps.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/compiler/deps.rs</span><span class="lf-codeblock-range">:435-446</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="435"><td class="lf-ln lf-ln-single">435</td><td>        } else if let Some(effect) = node.downcast_ref::&lt;Effect&gt;() {</td></tr>
-<tr class="lf-code-row" data-line="436"><td class="lf-ln lf-ln-single">436</td><td>            return self.effect(effect);</td></tr>
-<tr class="lf-code-row" data-line="437"><td class="lf-ln lf-ln-single">437</td><td>        } else if let Some(selector) = node.downcast_ref::&lt;ObjectSelector&gt;() {</td></tr>
-<tr class="lf-code-row" data-line="438"><td class="lf-ln lf-ln-single">438</td><td>            match selector {</td></tr>
-<tr class="lf-code-row" data-line="439"><td class="lf-ln lf-ln-single">439</td><td>                ObjectSelector::OutsideGame =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="440"><td class="lf-ln lf-ln-single">440</td><td>                    self.accesses_outside_game = true;</td></tr>
-<tr class="lf-code-row" data-line="441"><td class="lf-ln lf-ln-single">441</td><td>                    return;</td></tr>
-<tr class="lf-code-row" data-line="442"><td class="lf-ln lf-ln-single">442</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="443"><td class="lf-ln lf-ln-single">443</td><td>                ObjectSelector::DrawnThisTurn =&gt; HistoryMask::DRAWN,</td></tr>
-<tr class="lf-code-row" data-line="444"><td class="lf-ln lf-ln-single">444</td><td>                ObjectSelector::GraveyardTopMatching { predicate, .. } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="445"><td class="lf-ln lf-ln-single">445</td><td>                    if let Some(catalog) = &amp;mut self.catalog {</td></tr>
-<tr class="lf-code-row" data-line="446"><td class="lf-ln lf-ln-single">446</td><td>                        include(&amp;mut catalog.graveyard_order, predicate);</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/cards/content_pack.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/cards/content_pack.rs</span><span class="lf-codeblock-range">:174-190</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>fn outside_game_access_matches_the_catalog_programs() {</td></tr>
-<tr class="lf-code-row" data-line="175"><td class="lf-ln lf-ln-single">175</td><td>    use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};</td></tr>
-<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td></td></tr>
-<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>    let pack = default_content_pack();</td></tr>
-<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td>    let access = [&quot;Effect::Learn&quot;, &quot;ObjectSelector::OutsideGame&quot;]</td></tr>
-<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>        .map(|name| (TokenKind::Variant as u16, name_value(name)));</td></tr>
-<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>    for (id, row) in pack.definition_entries() {</td></tr>
-<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>        let tokens = definition_tokens_unchecked(row, pack).unwrap();</td></tr>
-<tr class="lf-code-row" data-line="182"><td class="lf-ln lf-ln-single">182</td><td>        assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="183"><td class="lf-ln lf-ln-single">183</td><td>            accesses_outside_game(id),</td></tr>
-<tr class="lf-code-row" data-line="184"><td class="lf-ln lf-ln-single">184</td><td>            tokens.iter().any(|token| access.contains(token)),</td></tr>
-<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>            &quot;{}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="186"><td class="lf-ln lf-ln-single">186</td><td>            row.name</td></tr>
-<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>        );</td></tr>
-<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td></td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f3" data-label="Recognize PlayScope::OutsideGame in accesses_outside_game for Wish">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Tighten loose ruling witnesses and add missing outward-contract tests</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em>. Several ruling rows point to tests that do not exercise the cited rule, and dual-land/contract checks were deferred:</p>
-  <ul>
-    <li><code>mom.wrenns_resolve</code> (<code data-no-check>3f14679cf720</code>, <code data-no-check>5885b098302e</code>): witness never advances past end of next turn to check unplayed cards stay exiled and never tests timing/cost restrictions.</li>
-    <li><code>gtc.skullcrack</code> (<code data-no-check>0e0887b839b5</code>): witness uses ordinary life gain (<code>Deadly Riposte</code>), not a life-gain replacement effect; no test exercises <code>DamageCantBePrevented</code> (e.g., overriding <code>Surge of Salvation</code>).</li>
-    <li><code>mh3.suppression_ray</code> (<code>Orderly Plaza</code>) &amp; <code>mh3.waterlogged_teachings</code> (<code>Inundated Archive</code>): neither test pays real colored costs through the <code>ChooseOne</code> mana ability (<code>managym/cards/AGENTS.md</code>).</li>
-    <li><code>zen.goblin_guide</code>: no witness verifies attacker's <code>Observation</code> / <code>PolicyInput</code> visibility of a revealed nonland card on top of the opponent's library.</li>
-    <li><code>nph.surgical_extraction</code>: no witness verifies hand-reveal privacy, target-departure fizzle, or split/MDFC name matching.</li>
-    <li><code>afr.wish</code>: no witness verifies two Wishes grant two independent plays, expiry at cleanup, opponent zero-leak privacy, or fork/replay.</li>
-    <li><code>mh2.foundation_breaker</code> (<code data-no-check>12049a8e23ba</code>): summary says "damage trigger" (copied from Fury); also add a witness declining the optional destroy.</li>
-  </ul>
-</div>
-  <div data-choice="f4" data-label="Tighten loose ruling witnesses and add missing outward-contract tests">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Deferred: choose_value_scope result inheritance &amp; opponent LibrarySearched event</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>separate outcome</em> (low cost; notes for <code>ship-review</code>):</p>
-  <ul>
-    <li><strong><code>decision.rs:975</code> (<code>choose_value_scope</code>):</strong> copies only <code>results.tapped</code> into the child scope while <code>select_scope</code> copies <code>moved</code>/<code>moved_from</code>/<code>counters_put_on</code>. No current card reads another <code>FrameResults</code> field inside <code>ChooseValue</code>; unify when a second caller needs it (~20 lines).</li>
-    <li><strong><code>resolution.rs:3279</code> (<code>search_and_exile_named</code>):</strong> emits <code>GameEvent::LibrarySearched</code> only when <code>player == owner</code> (pre-existing behavior shared with <code>woe.the_end</code>). Changing it affects opponent-search triggers and differential conformance tracking; evaluate separately so <code>The End</code> semantics do not shift silently.</li>
-    <li><strong><code>ltr.boromir_warden_of_the_tower</code>:</strong> two Ring <code>needs</code> rows (<code data-no-check>7c71249348f8</code>, <code data-no-check>cc0fe07a7b55</code>) match the catalog's existing <code>ltr.samwise_the_stouthearted</code> slugs.</li>
-  </ul>
-</div>
-  <div data-choice="f5" data-label="Deferred: choose_value_scope result inheritance &amp; opponent LibrarySearched event">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Handoff checks verified on this pass</h2>
+<h2>Deferred findings (for <code>ship-review</code>)</h2>
 <ul>
-  <li><code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code>: 22/22 assigned Oracle IDs admitted, printed, eligible, ready, 0 problems.</li>
-  <li><code>scripts/rulings_census.py</code>: 0 missing rulings, 0 missing zero-ruling cards, 0 stale rows.</li>
-  <li><code>scripts/judge_qa_census.py check</code>: 0 missing, 0 stale ledger rows.</li>
-  <li><code>scripts/public_api.py check</code> &amp; <code>cargo fmt --all -- --check</code>: clean.</li>
-  <li>Python handoff pytest (<code>test_check_scryfall</code>, <code>test_card_coverage_audit</code>, <code>test_text_observation</code>, <code>test_input_readings</code>, <code>test_pinned_pilot</code>): passed.</li>
-  <li><strong>Note for next pass:</strong> record the exact tested commit SHA and full Rust handoff check results in <code>.lf/scratch/plan.md</code> after fixing the four review targets above.</li>
+  <li><strong><code>choose_value_scope</code> result inheritance (<code>managym/src/flow/decision.rs:975</code>)</strong> — <em>separate outcome</em> (low cost, ~20 lines): copies only <code>results.tapped</code> (and allocates <code>child.results_mut()</code> when <code>self.results.is_some()</code> even if <code>tapped</code> is empty), whereas <code>select_scope</code> copies <code>moved</code>/<code>moved_from</code>/<code>counters_put_on</code>. Unify when a second caller reads another <code>FrameResults</code> field inside <code>ChooseValue</code>.</li>
+  <li><strong><code>search_and_exile_named</code> <code>LibrarySearched</code> event (<code>managym/src/flow/resolution.rs:3279</code>)</strong> — <em>separate outcome</em>: pre-existing behavior shared with <code>woe.the_end</code> emits <code>LibrarySearched</code> only when <code>player == owner</code>. Track separately so opponent-search triggers and differential conformance tracking do not shift silently here.</li>
+  <li><strong><code>ltr.boromir_warden_of_the_tower</code> Ring <code>needs</code> slugs (<code data-no-check>7c71249348f8</code>, <code data-no-check>cc0fe07a7b55</code>)</strong> — <em>separate outcome</em>: matches catalog convention (<code>ltr.samwise_the_stouthearted</code>).</li>
+  <li><strong>Shared MH2 evoke ruling summary (<code data-no-check>12049a8e23ba</code>)</strong> — <em>note</em>: shared across all 6 MH2 evoke cards; ledger validator enforces one summary per hash.</li>
+</ul>
+
+<h2>Handoff checks verified at <code>e319dbecf</code></h2>
+<ul>
+  <li><strong>Rust (under locks, <code>CARGO_BUILD_JOBS=1</code>):</strong> <code>cargo fmt --all -- --check</code> clean; <code>cargo clippy --workspace --all-targets</code> 0 errors; <code>conformance_tests</code> 6/6; <code>managym-cards --lib printings::</code> 4/4; <code>catalog</code>, <code>observability</code>, <code>rules_tests</code> (<code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>) green; <code>managym-engine --lib state_edit</code> 29/29; targeted <code>managym-engine --lib</code> (<code>execution_field_values_match_the_catalog</code>, <code>outside_game_access_matches_the_catalog_programs</code>, <code>suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest</code>, <code>input_wish_projects_the_sideboard_to_its_owner_only</code>) 4/4.</li>
+  <li><strong>Python &amp; censuses:</strong> <code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code> 22/22 ready (0 problems); <code>scripts/rulings_census.py</code> 0 missing / 0 stale (19,929 tested, 1 ignored, 353 needs, 1,090 out-of-scope); <code>scripts/judge_qa_census.py check</code> 0 missing / 0 stale; <code>scripts/public_api.py check</code> clean; <code>pytest</code> (<code>test_check_scryfall</code>, <code>test_card_coverage_audit</code>, <code>test_input_readings</code>, <code>test_pinned_pilot</code>) 95/95; <code>test_text_observation</code> labels/fields 20/20.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"5cab2c"},"steer":{"kind":"work","work_id":"5cab2cb8-05f4-899a-927c-b0ac6c667700"},"operations":[],"images":[],"base":"0d8c527575f576f91958c8e331c67cca1b2f2a43","head":"7e9bc7574","path":".lf/scratch/concept-review.html","build_id":"869a990680788091","controls":[{"kind":"choice","id":"f1","label":"Finish FrameResults.tapped across hashing, PolicyInput/Observation, rebinding, and enum order","reference":"`.lf/scratch/concept-review.html` § Finish FrameResults.tapped across hashing, PolicyInput/Observation, rebinding, and enum order: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Fix mh3.disciple_of_freyalise to read Departed LKI power instead of Remember(Moved)","reference":"`.lf/scratch/concept-review.html` § Fix mh3.disciple_of_freyalise to read Departed LKI power instead of Remember(Moved): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Recognize PlayScope::OutsideGame in accesses_outside_game for Wish","reference":"`.lf/scratch/concept-review.html` § Recognize PlayScope::OutsideGame in accesses_outside_game for Wish: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Tighten loose ruling witnesses and add missing outward-contract tests","reference":"`.lf/scratch/concept-review.html` § Tighten loose ruling witnesses and add missing outward-contract tests: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Deferred: choose_value_scope result inheritance & opponent LibrarySearched event","reference":"`.lf/scratch/concept-review.html` § Deferred: choose_value_scope result inheritance & opponent LibrarySearched event: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":82,"min_revision":82}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"5cab2c"},"steer":{"kind":"work","work_id":"5cab2cb8-05f4-899a-927c-b0ac6c667700"},"operations":[],"images":[],"base":"0d8c527575f576f91958c8e331c67cca1b2f2a43","head":"e319dbecf","path":".lf/scratch/concept-review.html","build_id":"7afee8a90919ebb8","controls":[],"protocol":{"revision":83,"min_revision":82}}</script>
 <script>
 (function () {
   "use strict";

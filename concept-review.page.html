@@ -1,11 +1,41 @@
-<h1>Card Review — MTGO Modern 4 (22 Cards)</h1>
+<h1>Card Review (Pass 2) — MTGO Modern 4 (22 Cards)</h1>
 
 <p><strong>Area &amp; setup:</strong> MTGO Modern 4 card batch (22 Modern staples and 1 Bird token across 14 sets) plus two local rules-engine additions (<code>ObjectSelector::TappedThisWay</code> and off-battlefield <code>PlayerSelector::TargetOwner</code>), serving two-seat constructed play with sideboards across native self-play/search (<code>PolicyInput</code> in both <code>card_frames</code> modes, deterministic <code>state_digest</code>, fork/possible-world rebinding), LLM <code>text_observation</code>, and local Academy play on <code>mini-heart</code> under <code>0.4.x</code> compatibility.</p>
 
-<p><strong>Verdict:</strong> <code>iterate</code>. All 22 assigned Oracle IDs are admitted and pass batch coverage, Oracle rulings census, Judge Q&amp;A census, public API, formatting, and Python handoff suites, but four concrete defects meet the <code>## Review targets</code> bar: <code>FrameResults.tapped</code> is only half-wired across hashing, observation/policy projection, and rebinding; <code>mh3.disciple_of_freyalise</code> reads <code>Moved</code> instead of <code>Departed</code> (CR 608.2h bug masked by a reused witness); <code>afr.wish</code> is invisible to <code>accesses_outside_game</code> in <code>PolicyInput</code>; and several ruling witnesses and dual-land/contract checks do not verify the behavior they cite.</p>
+<p><strong>Verdict:</strong> <code>advance</code>. All four blocking review targets from Pass 1 are closed across commits <code>092688daf</code>–<code>e319dbecf</code>, and every Rust and Python card-batch handoff check passes at <code>HEAD</code> (<code>e319dbecf</code>).</p>
 
-<h2>Review targets</h2>
-<p>Pass 1 had no prior <code>## Review targets</code> in <code>.lf/scratch/plan.md</code>. Four new blocking targets have been written to the top of <code>.lf/scratch/plan.md</code> for the next <code>card-implement</code> pass.</p>
+<h2>Review targets (Pass 1 &rarr; Pass 2)</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Target</th>
+      <th>Status</th>
+      <th>Evidence at <code>e319dbecf</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1. Finish <code>ObjectSelector::TappedThisWay</code> / <code>FrameResults.tapped</code> across enum order, gating, hashing, projection, and rebinding</td>
+      <td><strong>Met</strong></td>
+      <td>Appended after <code>GraveyardTopMatching</code> (<code>ability.rs</code>); gated on <code>reads_tapped_this_way(frame)</code> (<code>decision.rs</code>, <code>resolution.rs</code>); hashed in <code>CanonicalFrame.tapped</code> (<code>state/hash/frame.rs</code>); projected via <code>field::TAPPED</code> (<code>effect_execution.rs</code>) and <code>AnswerLabel::Tapped</code> (<code>policy_input/execution.rs</code>); rebound in <code>selection_sampling.rs</code>. Verified by <code>execution_field_values_match_the_catalog</code> and <code>suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest</code>.</td>
+    </tr>
+    <tr>
+      <td>2. Fix <code>mh3.disciple_of_freyalise</code> to read <code>Departed</code> LKI power (CR 608.2h, 400.7)</td>
+      <td><strong>Met</strong></td>
+      <td>Switched <code>Remember(Moved)</code> &rarr; <code>Remember(Departed)</code> in <code>mh3.json</code>; added pumped-creature, token, and declined-sacrifice witnesses in <code>mh3.rs</code>; relinked ruling <code data-no-check>8b84b43cef26</code> in <code>mh3.jsonl</code>.</td>
+    </tr>
+    <tr>
+      <td>3. Recognize <code>PlayScope::OutsideGame</code> in <code>accesses_outside_game</code> and add <code>afr.wish</code> outward-contract witnesses</td>
+      <td><strong>Met</strong></td>
+      <td>Added <code>PlayScope::OutsideGame</code> in <code>compiler/deps.rs</code> and <code>content_pack.rs</code>; verified by <code>outside_game_access_matches_the_catalog_programs</code>, <code>input_wish_projects_the_sideboard_to_its_owner_only</code> (both <code>card_frames</code>, closed decklists, owner-only), and <code>two_wishes_grant_two_independent_outside_game_plays_that_expire</code> (two plays, expiry, cold restore, zero opponent leak).</td>
+    </tr>
+    <tr>
+      <td>4. Tighten loose ruling witnesses, dual-land payment checks, and full handoff verification</td>
+      <td><strong>Met</strong></td>
+      <td>Added directed witnesses for <code>mom.wrenns_resolve</code>, <code>gtc.skullcrack</code> (replacement + prevention override), <code>Orderly Plaza</code> / <code>Inundated Archive</code> real colored mana payment, <code>zen.goblin_guide</code> top-card visibility, <code>nph.surgical_extraction</code> (hand reveal, departure fizzle, split-card name matching), and <code>mh2.foundation_breaker</code> (evoke trigger ordering + decline; shared hash <code data-no-check>12049a8e23ba</code> keeps its canonical summary across all 6 MH2 evoke cards per ledger validator invariant). All Rust and Python handoff checks verified at <code>e319dbecf</code>.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Domain vs. code concepts &amp; Noun inventory</h2>
 <table>
@@ -21,14 +51,14 @@
     <tr>
       <td>Permanents whose status actually changed untapped &rarr; tapped during a <code>Tap</code> instruction (CR 701.26a, 608.2c)</td>
       <td><code>ObjectSelector::TappedThisWay</code> + <code>FrameResults.tapped</code></td>
-      <td><strong>Mismatch (half-wired):</strong> recorded in <code>resolution.rs</code> and marked in <code>interchangeable.rs</code>, but omitted from <code>CanonicalFrame</code> (<code>state/hash/frame.rs</code>), <code>effect_execution.rs</code>, <code>policy_input/execution.rs</code>, and <code>selection_sampling.rs</code>; inserted mid-enum in <code>ability.rs</code>; unconditionally populates <code>FrameResults</code> on every <code>Effect::Tap</code>.</td>
-      <td><strong>Keep &amp; finish:</strong> append variant at end of <code>ObjectSelector</code>, gate recording on <code>reads_tapped_this_way(frame)</code>, and wire hashing, projection, and rebinding.</td>
+      <td><strong>Aligned:</strong> append-only variant, recorded only when a subsequent instruction reads <code>TappedThisWay</code>, hashed in <code>CanonicalFrame</code>, projected to <code>Observation</code> and <code>PolicyInput</code> (acting-seat suspended frame), and rebound in possible-world sampling.</td>
+      <td><strong>Keep.</strong></td>
     </tr>
     <tr>
       <td>Last-known power of a sacrificed creature (CR 608.2h, 400.7)</td>
-      <td><code>ObjectSelector::Departed</code> (vs. <code>Moved</code>)</td>
-      <td><strong>Mismatch (wrong selector):</strong> <code>mh3.disciple_of_freyalise</code> uses <code>Remember(Moved)</code>, which captures the new graveyard object (printed power, and empty for sacrificed tokens) instead of battlefield LKI.</td>
-      <td><strong>Delete split:</strong> switch <code>mh3.disciple_of_freyalise</code> to <code>Remember(Departed)</code> like <code>otj.the_gitrog_ravenous_ride</code>.</td>
+      <td><code>ObjectSelector::Departed</code></td>
+      <td><strong>Aligned:</strong> <code>mh3.disciple_of_freyalise</code> shares <code>Remember(Departed)</code> with <code>otj.the_gitrog_ravenous_ride</code>; split closed.</td>
+      <td><strong>Keep.</strong></td>
     </tr>
     <tr>
       <td>Owner of a targeted card in graveyard or exile (CR 108.3)</td>
@@ -39,8 +69,8 @@
     <tr>
       <td>Sideboard play permission from outside the game (CR 400.11a)</td>
       <td><code>PlayScope::OutsideGame</code> + <code>accesses_outside_game</code></td>
-      <td><strong>Mismatch (compiler omission):</strong> <code>PlayScope::OutsideGame</code> works at resolution, but <code>compiler/deps.rs</code> only sets <code>accesses_outside_game</code> for <code>Effect::Learn</code> and <code>ObjectSelector::OutsideGame</code>, so <code>PolicyInput</code> hides the caster's sideboard while <code>Wish</code> is in hand or deck.</td>
-      <td><strong>Keep &amp; finish:</strong> set <code>accesses_outside_game</code> on <code>PlayScope::OutsideGame</code> in <code>compiler/deps.rs</code> and <code>content_pack.rs</code>.</td>
+      <td><strong>Aligned:</strong> compiler dependency analysis and catalog parity check recognize <code>PlayScope::OutsideGame</code> alongside <code>Effect::Learn</code> and <code>ObjectSelector::OutsideGame</code>.</td>
+      <td><strong>Keep.</strong></td>
     </tr>
     <tr>
       <td>2/2 blue Bird creature token with flying (<code>tths</code> #4)</td>
@@ -51,87 +81,30 @@
   </tbody>
 </table>
 
-<h2>Biggest mismatch &amp; recommendation</h2>
-<p><strong>Two-decision proof of disappeared public state on <code>Suppression Ray</code>:</strong></p>
-<ol>
-  <li><strong>Decision 1 (priority before resolution):</strong> Opponent controls untapped creature <em>A</em> and already-tapped creature <em>B</em>. Both seats see <code>A.tapped = false</code> and <code>B.tapped = true</code>.</li>
-  <li><strong>Decision 2 (<code>ChooseEntryValue</code>: pay <code>0..=K</code> energy):</strong> <code>Effect::Tap</code> has already run, so <em>A</em> and <em>B</em> are now both <code>tapped = true</code> on the battlefield. The queued <code>SelectCards { from: TappedThisWay, max: ChosenNumber }</code> can stun only <em>A</em>, never <em>B</em>.</li>
-  <li><strong>What disappears:</strong> Because <code>FrameResults.tapped</code> is missing from <code>effect_execution.rs</code>, <code>policy_input/execution.rs</code>, and <code>state/hash/frame.rs</code>, neither the neural policy nor <code>text_observation</code>/Academy can tell <em>A</em> from <em>B</em> at Decision 2, and two states with different <code>results.tapped</code> collide on <code>state_digest</code>.</li>
-</ol>
-
+<h2>Resolved mismatch: <code>FrameResults.tapped</code> end-to-end wiring</h2>
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current: <code>FrameResults.tapped</code> omitted from hash, projection, and rebinding</h4>
-    <lf-diff path="managym/src/flow/resolution.rs" lines="5050-5075">
-      <lf-note line="5055">Unconditionally allocates FrameResults and records tapped on every Effect::Tap, even when no later instruction reads TappedThisWay.</lf-note>
-    </lf-diff>
-    <lf-file path="managym/src/agent/effect_execution.rs" lines="2620-2628"></lf-file>
-    <lf-file path="managym/src/state/hash/frame.rs" lines="390-412"></lf-file>
+    <h4>Pass 1: half-wired <code>FrameResults.tapped</code></h4>
+    <p><code>ObjectSelector::TappedThisWay</code> sat mid-enum, every <code>Effect::Tap</code> allocated <code>FrameResults</code>, and <code>results.tapped</code> was absent from <code>CanonicalFrame</code>, <code>effect_execution.rs</code>, <code>policy_input/execution.rs</code>, and <code>selection_sampling.rs</code>.</p>
   </div>
   <div slot="after">
-    <h4>Recommended: gate on <code>reads_tapped_this_way</code> and wire all four owners</h4>
-    <ul>
-      <li><strong><code>resolution.rs</code>:</strong> populate <code>frame.results_mut().tapped</code> only when <code>reads_tapped_this_way(frame)</code> holds (matching <code>reads_damaged_players</code> in <code>decision.rs:1199</code>), keeping unrelated <code>Tap</code> frames and digests untouched.</li>
-      <li><strong><code>state/hash/frame.rs</code>:</strong> serialize <code>tapped: &amp;'a Vec&lt;ObjectId&gt;</code> with <code>#[serde(skip_serializing_if = "Vec::is_empty")]</code> and <code>exact</code>.</li>
-      <li><strong><code>agent/effect_execution.rs</code>:</strong> emit <code>out.objects(field::TAPPED, &amp;results.tapped)</code> beside <code>field::DAMAGED</code>.</li>
-      <li><strong><code>policy_input/execution.rs</code>:</strong> in <code>resolving_node</code>, emit <code>AnswerLabel::Tapped</code> edges (existing vocabulary word — zero frozen-input drift) for <code>frame.results().tapped</code>.</li>
-      <li><strong><code>selection_sampling.rs</code>:</strong> call <code>rebind(results.tapped.iter_mut(), objects)</code> beside <code>results.damaged</code>.</li>
-      <li><strong><code>state/src/ability.rs</code>:</strong> move <code>ObjectSelector::TappedThisWay</code> to the end of <code>enum ObjectSelector</code> (after <code>GraveyardTopMatching</code>).</li>
-    </ul>
+    <h4>Pass 2 (<code>092688daf</code>): gated and wired across all owners</h4>
+    <lf-diff path="managym/src/flow/resolution.rs" lines="5050-5076"></lf-diff>
+    <lf-diff path="managym/src/state/hash/frame.rs" lines="110-120"></lf-diff>
+    <lf-diff path="managym/src/policy_input/execution.rs" lines="182-194"></lf-diff>
   </div>
 </lf-component>
 
-<h2>Findings &amp; open questions</h2>
-
-<lf-component name="decision" id="f1" title="Finish FrameResults.tapped across hashing, PolicyInput/Observation, rebinding, and enum order" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em>. Blocks rules-state authority (<code>state_digest</code> collisions at <code>Suppression Ray</code>'s energy choice) and cross-consumer visibility (disappeared public fact in <code>PolicyInput</code>, <code>text_observation</code>, and Academy).</p>
-  <lf-diff path="managym/state/src/ability.rs" lines="4808-4820">
-    <lf-note line="4815">Inserted mid-enum between DamagedThisWay and DrawnThisTurn; append after GraveyardTopMatching to keep CatalogBin variant tags append-only.</lf-note>
-  </lf-diff>
-  <lf-file path="managym/src/flow/selection_sampling.rs" lines="1276-1286"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="Fix mh3.disciple_of_freyalise to read Departed LKI power instead of Remember(Moved)" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em>. Direct CR 608.2h / 400.7 rules bug: <code>Remember(Moved)</code> captures the new graveyard object (printed power, and empty for sacrificed tokens that cease to exist under CR 111.7). Compare with <code>otj.the_gitrog_ravenous_ride</code> (<code>otj.json:9475</code>), which uses <code>{"effect": "Remember", "what": "Departed"}</code>. Oracle ruling <code data-no-check>8b84b43cef26</code> reused Gitrog's test, hiding the defect.</p>
-  <lf-diff path="managym/cards/data/mh3.json" lines="912-932">
-    <lf-note line="919">Change "Moved" to "Departed" and add a directed witness sacrificing a pumped creature and a creature token.</lf-note>
-  </lf-diff>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="Recognize PlayScope::OutsideGame in accesses_outside_game for Wish" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em>. <code>PolicyInput</code> gates sideboard card-count nodes on <code>accesses_outside_game</code> (<code>policy_input/objects.rs:424-435</code>), which currently checks only <code>Effect::Learn</code> and <code>ObjectSelector::OutsideGame</code>. While <code>Wish</code> sits in hand or deck, the neural policy cannot see its own sideboard.</p>
-  <lf-file path="managym/src/compiler/deps.rs" lines="435-446"></lf-file>
-  <lf-file path="managym/src/cards/content_pack.rs" lines="174-190"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Tighten loose ruling witnesses and add missing outward-contract tests" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em>. Several ruling rows point to tests that do not exercise the cited rule, and dual-land/contract checks were deferred:</p>
-  <ul>
-    <li><code>mom.wrenns_resolve</code> (<code data-no-check>3f14679cf720</code>, <code data-no-check>5885b098302e</code>): witness never advances past end of next turn to check unplayed cards stay exiled and never tests timing/cost restrictions.</li>
-    <li><code>gtc.skullcrack</code> (<code data-no-check>0e0887b839b5</code>): witness uses ordinary life gain (<code>Deadly Riposte</code>), not a life-gain replacement effect; no test exercises <code>DamageCantBePrevented</code> (e.g., overriding <code>Surge of Salvation</code>).</li>
-    <li><code>mh3.suppression_ray</code> (<code>Orderly Plaza</code>) &amp; <code>mh3.waterlogged_teachings</code> (<code>Inundated Archive</code>): neither test pays real colored costs through the <code>ChooseOne</code> mana ability (<code>managym/cards/AGENTS.md</code>).</li>
-    <li><code>zen.goblin_guide</code>: no witness verifies attacker's <code>Observation</code> / <code>PolicyInput</code> visibility of a revealed nonland card on top of the opponent's library.</li>
-    <li><code>nph.surgical_extraction</code>: no witness verifies hand-reveal privacy, target-departure fizzle, or split/MDFC name matching.</li>
-    <li><code>afr.wish</code>: no witness verifies two Wishes grant two independent plays, expiry at cleanup, opponent zero-leak privacy, or fork/replay.</li>
-    <li><code>mh2.foundation_breaker</code> (<code data-no-check>12049a8e23ba</code>): summary says "damage trigger" (copied from Fury); also add a witness declining the optional destroy.</li>
-  </ul>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="Deferred: choose_value_scope result inheritance &amp; opponent LibrarySearched event" recommendation="File Task">
-  <p><strong>Scope:</strong> <em>separate outcome</em> (low cost; notes for <code>ship-review</code>):</p>
-  <ul>
-    <li><strong><code>decision.rs:975</code> (<code>choose_value_scope</code>):</strong> copies only <code>results.tapped</code> into the child scope while <code>select_scope</code> copies <code>moved</code>/<code>moved_from</code>/<code>counters_put_on</code>. No current card reads another <code>FrameResults</code> field inside <code>ChooseValue</code>; unify when a second caller needs it (~20 lines).</li>
-    <li><strong><code>resolution.rs:3279</code> (<code>search_and_exile_named</code>):</strong> emits <code>GameEvent::LibrarySearched</code> only when <code>player == owner</code> (pre-existing behavior shared with <code>woe.the_end</code>). Changing it affects opponent-search triggers and differential conformance tracking; evaluate separately so <code>The End</code> semantics do not shift silently.</li>
-    <li><strong><code>ltr.boromir_warden_of_the_tower</code>:</strong> two Ring <code>needs</code> rows (<code data-no-check>7c71249348f8</code>, <code data-no-check>cc0fe07a7b55</code>) match the catalog's existing <code>ltr.samwise_the_stouthearted</code> slugs.</li>
-  </ul>
-</lf-component>
-
-<h2>Handoff checks verified on this pass</h2>
+<h2>Deferred findings (for <code>ship-review</code>)</h2>
 <ul>
-  <li><code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code>: 22/22 assigned Oracle IDs admitted, printed, eligible, ready, 0 problems.</li>
-  <li><code>scripts/rulings_census.py</code>: 0 missing rulings, 0 missing zero-ruling cards, 0 stale rows.</li>
-  <li><code>scripts/judge_qa_census.py check</code>: 0 missing, 0 stale ledger rows.</li>
-  <li><code>scripts/public_api.py check</code> &amp; <code>cargo fmt --all -- --check</code>: clean.</li>
-  <li>Python handoff pytest (<code>test_check_scryfall</code>, <code>test_card_coverage_audit</code>, <code>test_text_observation</code>, <code>test_input_readings</code>, <code>test_pinned_pilot</code>): passed.</li>
-  <li><strong>Note for next pass:</strong> record the exact tested commit SHA and full Rust handoff check results in <code>.lf/scratch/plan.md</code> after fixing the four review targets above.</li>
+  <li><strong><code>choose_value_scope</code> result inheritance (<code>managym/src/flow/decision.rs:975</code>)</strong> — <em>separate outcome</em> (low cost, ~20 lines): copies only <code>results.tapped</code> (and allocates <code>child.results_mut()</code> when <code>self.results.is_some()</code> even if <code>tapped</code> is empty), whereas <code>select_scope</code> copies <code>moved</code>/<code>moved_from</code>/<code>counters_put_on</code>. Unify when a second caller reads another <code>FrameResults</code> field inside <code>ChooseValue</code>.</li>
+  <li><strong><code>search_and_exile_named</code> <code>LibrarySearched</code> event (<code>managym/src/flow/resolution.rs:3279</code>)</strong> — <em>separate outcome</em>: pre-existing behavior shared with <code>woe.the_end</code> emits <code>LibrarySearched</code> only when <code>player == owner</code>. Track separately so opponent-search triggers and differential conformance tracking do not shift silently here.</li>
+  <li><strong><code>ltr.boromir_warden_of_the_tower</code> Ring <code>needs</code> slugs (<code data-no-check>7c71249348f8</code>, <code data-no-check>cc0fe07a7b55</code>)</strong> — <em>separate outcome</em>: matches catalog convention (<code>ltr.samwise_the_stouthearted</code>).</li>
+  <li><strong>Shared MH2 evoke ruling summary (<code data-no-check>12049a8e23ba</code>)</strong> — <em>note</em>: shared across all 6 MH2 evoke cards; ledger validator enforces one summary per hash.</li>
+</ul>
+
+<h2>Handoff checks verified at <code>e319dbecf</code></h2>
+<ul>
+  <li><strong>Rust (under locks, <code>CARGO_BUILD_JOBS=1</code>):</strong> <code>cargo fmt --all -- --check</code> clean; <code>cargo clippy --workspace --all-targets</code> 0 errors; <code>conformance_tests</code> 6/6; <code>managym-cards --lib printings::</code> 4/4; <code>catalog</code>, <code>observability</code>, <code>rules_tests</code> (<code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>) green; <code>managym-engine --lib state_edit</code> 29/29; targeted <code>managym-engine --lib</code> (<code>execution_field_values_match_the_catalog</code>, <code>outside_game_access_matches_the_catalog_programs</code>, <code>suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest</code>, <code>input_wish_projects_the_sideboard_to_its_owner_only</code>) 4/4.</li>
+  <li><strong>Python &amp; censuses:</strong> <code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code> 22/22 ready (0 problems); <code>scripts/rulings_census.py</code> 0 missing / 0 stale (19,929 tested, 1 ignored, 353 needs, 1,090 out-of-scope); <code>scripts/judge_qa_census.py check</code> 0 missing / 0 stale; <code>scripts/public_api.py check</code> clean; <code>pytest</code> (<code>test_check_scryfall</code>, <code>test_card_coverage_audit</code>, <code>test_input_readings</code>, <code>test_pinned_pilot</code>) 95/95; <code>test_text_observation</code> labels/fields 20/20.</li>
 </ul>
