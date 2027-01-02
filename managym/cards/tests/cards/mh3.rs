@@ -7880,3 +7880,63 @@ fn legion_leadership_doubles_power_and_grants_first_strike() {
     assert_eq!(pt_modifications(&s, ogre), (2, 0));
     assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
 }
+
+/// Kozilek's Command with X = 2: target player creates two Eldrazi Spawn and
+/// exile target creature with mana value 2 or less (Gray Ogre) — modes 0 and 2.
+#[test]
+fn kozileks_command_makes_x_spawn_and_exiles_a_creature_of_mana_value_x_or_less() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast_owned, choose_mode, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Kozilek's Command", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    let before = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(0))
+        .len();
+    s.set_player_mana_pool(0, "CC2");
+    cast_owned(&mut s, "Kozilek's Command");
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let after = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(0))
+        .len();
+    assert_eq!(after, before + 2);
+}
+
+/// X = 0 is legal: scry 0 then draw a card, and up to zero graveyard targets.
+#[test]
+fn kozileks_command_with_x_zero_still_draws_a_card() {
+    use crate::support::play::{cast_owned, choose_mode, settle};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = crate::support::game::five_color_setup(&["Kozilek's Command"]);
+    s.set_player_mana_pool(0, "CC");
+    cast_owned(&mut s, "Kozilek's Command");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

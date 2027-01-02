@@ -5204,3 +5204,64 @@ mod obsidian_charmaw {
         }
     }
 }
+
+/// Suspend 3 (CR 702.62): Inevitable Betrayal is never cast from hand; when its
+/// last time counter goes it is cast for free, and it takes a creature from the
+/// targeted opponent's library under the caster's control.
+#[test]
+fn inevitable_betrayal_is_suspended_then_steals_a_creature_from_the_opponents_library() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{library_card, now, permanent_of, zone_of},
+        play::{select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Inevitable Betrayal", "Cloudblazer"]);
+    let card = move_to_hand(&mut s, "Inevitable Betrayal");
+    let creature = library_card(&s, 1, "Cloudblazer");
+    s.set_player_mana_pool(0, "1UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let actions = &s.action_space().actions;
+    assert!(!actions.iter().any(|a| matches!(a, Action::CastSpell { .. })));
+    let index = actions
+        .iter()
+        .position(|a| matches!(a, Action::Suspend { .. }))
+        .expect("suspend offered");
+    s.step_action(index);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let time = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .object_counters
+            .get(&now(s, card))
+            .map_or(0, |c| c.get(managym::state::permanent::CounterKind::Time))
+    };
+    assert_eq!(time(&s), 3);
+
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "free cast never offered".into(),
+    );
+    let cast = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { .. }))
+        .unwrap();
+    s.step_action(cast);
+    target_opponent(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, creature);
+    settle(&mut s);
+    let taken = permanent_of(&s, creature).expect("entered the battlefield");
+    let permanent = s.game().state.permanents[taken].as_ref().unwrap();
+    assert_eq!(permanent.controller, managym::state::game_object::PlayerId(0));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
