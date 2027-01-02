@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp; Card Review — MTGO Modern 3 (eb7a0a)</title>
+<title>Concept &amp; Card Review — MTGO Modern 3 (eb7a0a, Pass 2)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1217,17 +1217,76 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card Review — MTGO Modern 3 (<code>eb7a0a</code>)</h1>
+<h1>Concept &amp; Card Review — MTGO Modern 3 (<code>eb7a0a</code>, Pass 2)</h1>
 
 <p>
-  <strong>Area &amp; setup:</strong> MTGO Modern 3 card batch (22 Modern full-75 cards across 16 sets plus 6 engine/rules primitives spanning <code>managym-state</code>, <code>managym-engine</code>, <code>managym-cards</code>, <code>manabot</code> text/policy consumers, and Academy UI), developed and verified locally on <code>mini-heart</code> (16 GiB RAM, shared native build locks) ahead of CI cross-consumer gates.
+  <strong>Area &amp; setup:</strong> MTGO Modern 3 card batch (22 Modern full-75 cards across 16 sets plus 6 engine/rules primitives spanning <code>managym-state</code>, <code>managym-engine</code>, <code>managym-cards</code>, <code>manabot</code> text/policy consumers, and Academy UI), verified locally on <code>mini-heart</code> (16 GiB RAM, shared native build locks) ahead of CI cross-consumer gates.
 </p>
 
 <section>
-  <h2>Verdict: Iterate (8 review targets)</h2>
+  <h2>Verdict: Iterate (2 narrow blockers)</h2>
   <p>
-    Running the skipped card-batch handoff gates (<code>conformance_tests</code>, <code>test_check_scryfall.py</code>, <code>test_text_observation.py</code>, and <code>public_api.py check</code>) and auditing each new mechanism and Oracle ruling witness surfaced two live gameplay bugs in authored cards (<code>neo.march_of_reckless_joy</code> as Sorcery + top <code>X+1</code> instead of Instant + top <code>X</code>; <code>token.angel_warrior_4_4_w_flying</code> granting Vigilance), a broken offer/prompt contract and cast-prohibition split on <code>bok.disrupting_shoal</code>, a latent <code>compute_board</code> recursion guard removal on <code>could_produce</code>, a per-recipient binding gap + failing text-observation test on <code>CantCastMoreThanAdditional</code>, an unrecorded <code>0.4.x</code> public API snapshot addition, and several inaccurate or stale Oracle ruling witnesses.
+    Commits <code>259a6b962..9bc2451e2</code> closed all 6 core rules/API/witness targets from pass 1: <code>conformance_tests</code> (6/6), <code>rules_tests</code> (<code>oracle_rulings</code> 1/1, <code>mechanic_rulings</code> 2/2, <code>cr_citations</code> 3/3), <code>printings::</code> (4/4), <code>observability</code> (124/124), <code>managym-engine --lib</code> (314/314), <code>coverage.py --batch</code> (22/22 ready, 0 problems), <code>rulings_census.py</code> (0 missing/stale), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>, <code>ruff check</code>, and Python <code>pytest</code> (461/461 across Scryfall, coverage, text observation, policy input, admission, pinned pilot, observation, public API, game state edits, and Academy drift gates) all pass. Two narrow blockers remain before advancing:
   </p>
+  <ol>
+    <li><code>managym-cards --test catalog</code> fails <code>data_format::data_files_are_canonical</code> on <code>managym/cards/data/neo.json</code> (unformatted after shortening <code>LibraryTop</code> to <code>"X"</code>).</li>
+    <li><code>Effect::GrantPlay</code> (<code>managym/src/flow/resolution.rs:6126</code>) allocates <code>CastPermissions::new_group(plays)</code> eagerly before checking whether any objects are granted, permanently leaking an orphaned <code>(group, 2)</code> entry into <code>cast_permissions.group_plays</code> (and mutating <code>TrackedState</code>) whenever <code>March of Reckless Joy</code> resolves with <code>X = 0</code> or an empty library.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Pass 1 Review Targets Status</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Target</th>
+        <th>Status</th>
+        <th>Pass 2 Evidence</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. <code>neo.march_of_reckless_joy</code> (<code>Instant</code> + top <code>X</code>)</td>
+        <td><strong>Unmet (format gate)</strong></td>
+        <td>Rules fix and tests landed (<code>conformance_tests</code> 6/6, <code>test_check_scryfall.py</code> pass), but <code>catalog::data_format::data_files_are_canonical</code> fails on <code>["neo.json"]</code>.</td>
+      </tr>
+      <tr>
+        <td>2. <code>token.angel_warrior_4_4_w_flying</code> + 4 Oracle text mismatches</td>
+        <td><strong>Met</strong></td>
+        <td><code>conformance_tests</code> 6/6 ok; <code>znr.rs</code> asserts <code>!Vigilance</code>.</td>
+      </tr>
+      <tr>
+        <td>3. Disrupting Shoal offer labels + cast-prohibition split</td>
+        <td><strong>Met</strong></td>
+        <td><code>action.rs:794,1242</code> and <code>decision_context.rs:825</code> handle <code>exile_from_hand_mana_value_x()</code>; <code>play.rs:4221</code> routes through <code>legal_x_values</code>; both witnesses in <code>bok.rs</code> added.</td>
+      </tr>
+      <tr>
+        <td>4. <code>CantCastMoreThanAdditional</code> text gate + per-recipient binding + static rejection</td>
+        <td><strong>Met</strong></td>
+        <td><code>test_text_observation.py</code> passes; <code>resolution.rs:4203</code> binds per <code>Affected::Player</code>; <code>authoring/rows.rs:272</code> rejects it in <code>StaticAbility::PlayerHas</code>.</td>
+      </tr>
+      <tr>
+        <td>5. <code>LayerValueEnv</code> guard against <code>Symbol::CouldProduce</code> re-entry</td>
+        <td><strong>Met</strong></td>
+        <td>Exhaustive <code>CardPredicate::reads_could_produce()</code> in <code>predicate.rs:917</code> guards <code>layers.rs:2701</code>; two <code>Reflecting Pool</code> + <code>Break the Ice</code> witnesses added in <code>mh2.rs</code>.</td>
+      </tr>
+      <tr>
+        <td>6. Public API snapshot + centralized <code>retain_grants</code> + <code>rows.rs</code> validation</td>
+        <td><strong>Unmet (empty-grant leak)</strong></td>
+        <td><code>public_api.py check</code> and <code>test_public_api_contract.py</code> pass; <code>retain_grants</code> and <code>rows.rs</code> checks landed; however <code>Effect::GrantPlay</code> eagerly calls <code>new_group(plays)</code> before checking for any granted object, leaking <code>group_plays</code> on <code>X = 0</code>.</td>
+      </tr>
+      <tr>
+        <td>7. Oracle ruling &amp; XMage witnesses</td>
+        <td><strong>Met</strong></td>
+        <td><code>mh2.inevitable_betrayal</code> ruling <code data-no-check>97e2df5967d7</code> marked <code>tested</code>; witnesses added for <code>bok</code> (X-in-hand, stack MV 3, <code>Fire // Ice</code>), <code>avr</code> (indefinite control, blink fizzle vs sweep), <code>csp</code> (relative target, noncreature steal, creature reject), <code>eld</code> (<code>castOnStack</code>), and <code>chk</code> (splice onto <code>Lava Spike</code>).</td>
+      </tr>
+      <tr>
+        <td>8. Card-batch handoff checks</td>
+        <td><strong>Unmet (<code>catalog</code>)</strong></td>
+        <td>All checks pass (461 Python pytest, <code>conformance_tests</code>, <code>rules_tests</code>, <code>printings::</code>, <code>observability</code>, 314 <code>managym-engine --lib</code>, coverage/rulings/judge_qa/public_api/fmt/ruff) except <code>catalog</code> on <code>neo.json</code>.</td>
+      </tr>
+    </tbody>
+  </table>
 </section>
 
 <section>
@@ -1244,45 +1303,39 @@ button.lf-mark-number {
     <tbody>
       <tr>
         <td>CR 106.7 — mana a permanent could produce</td>
-        <td><code>Symbol::CouldProduce(Color)</code> on <code>CardPredicate</code>; deleted <code>EachSelector.could_produce</code></td>
-        <td>Mostly aligned</td>
-        <td><code>LayerValueEnv</code> (<code>layers.rs:2700</code>) dropped the <code>could_produce.is_none()</code> guard while <code>DerivedStatus::could_produce</code> calls <code>game.layer_board()</code> for indirect sources (Reflecting Pool), risking re-entrant <code>compute_board()</code> if a static ability queries <code>could_produce</code>.</td>
+        <td><code>Symbol::CouldProduce(Color)</code> on <code>CardPredicate</code></td>
+        <td>Aligned</td>
+        <td><code>LayerValueEnv</code> guards <code>reads_could_produce()</code>; indirect sources (<code>Reflecting Pool</code>) resolve on completed board without re-entry.</td>
       </tr>
       <tr>
-        <td>CR 118.9 / 108.4a / 115.7 — pitch 2 blue cards &amp; steal/retarget spell</td>
+        <td>CR 118.9 / 108.4a / 115.7 — pitch 2 blue cards &amp; steal/retarget</td>
         <td><code>PaymentCost::All</code> + <code>AlternativeCost::exile_from_hand_count()</code> + <code>GainControl</code> / <code>ChangeTarget</code></td>
-        <td>Aligned in engine; witnesses thin</td>
-        <td><code>csp.rs</code> tests only <code>Lightning Bolt</code> ("any target") for rulings <code data-no-check>861301887f8a</code> and <code data-no-check>4058cb7c110f</code>; no witness checks relative target restrictions ("target creature you control" / "target opponent") flipping perspective or leaving an illegal target unchanged.</td>
+        <td>Aligned</td>
+        <td>None (note: <code>csp.rs</code> also replaced <code>Sol Ring</code> with <code>Bonesplitter</code> in 3 unrelated tests — harmless noise noted as deferred polish).</td>
       </tr>
       <tr>
         <td>CR 107.3c / 202.3e / 601.2b — exile card with MV X from hand</td>
         <td><code>PaymentCost::ExileFromHandManaValueX</code> + <code>play.rs</code> non-monotone X</td>
-        <td><strong>Mismatch (2 splits)</strong></td>
-        <td>(1) <code>AlternativeCost::exile_from_hand()</code> ignores <code>ExileFromHandManaValueX</code>, so <code>action.rs</code> and <code>decision_context.rs</code> display <code>"Pay {0} instead of the mana cost"</code>. (2) <code>payable_alternative_branches</code> probes <code>cast_tail_cost_from</code> without checking <code>cast_prohibitions</code>, creating a dead-end <code>AnnounceX</code> menu if all pitchable hand MVs are prohibited while <code>X=0</code> is not.</td>
+        <td>Aligned</td>
+        <td>Offer/prompt labels and cast-prohibition probes now share one authority.</td>
       </tr>
       <tr>
         <td>CR 601.3 / 611.2a — cast only N more spells this turn</td>
-        <td><code>Modification::CantCastMoreThanAdditional</code> lowered to <code>CantCastMoreThan</code></td>
-        <td><strong>Mismatch (consumer + caller)</strong></td>
-        <td><code>MODIFICATION_NAMES</code> added <code>"CantCastMoreThanAdditional"</code> without adding it to <code>NATIVELY_DESCRIBED</code> in <code>test_text_observation.py</code> (fails pytest). <code>bind_modification</code> reads <code>this_turn[frame.actor.0]</code> rather than each affected player's cast count, and <code>authoring/rows.rs</code> does not reject it inside <code>StaticAbility</code>.</td>
+        <td><code>Modification::CantCastMoreThanAdditional</code> lowered per affected player</td>
+        <td>Aligned</td>
+        <td>Lowered per <code>Affected::Player</code> at resolution; rejected inside <code>StaticAbility::PlayerHas</code>; phrased natively.</td>
       </tr>
       <tr>
         <td>CR 701.20a / 608.2c — cards revealed this way across zone moves</td>
         <td><code>FrameResults.cards_revealed</code> + <code>EffectValue::CardsRevealedThisWay</code></td>
         <td>Aligned</td>
-        <td>Distinct from <code>this_way</code> (which holds live <code>ObjectId</code>s and is not inherited by <code>select_scope</code>), hashed in <code>hash/frame.rs</code>, and projected in <code>effect_execution.rs</code>.</td>
+        <td>Hashed in <code>hash/frame.rs</code>, projected in <code>effect_execution.rs</code>, inherited across <code>select_scope</code>.</td>
       </tr>
       <tr>
         <td>CR 305.1 / 601.2a — shared multi-play grant group</td>
         <td><code>PlayTerms.group_limit</code> + <code>CastPermissions.group_plays</code> + <code>CastPermission.group_plays</code></td>
-        <td><strong>Mismatch (card + contract + pruning)</strong></td>
-        <td><code>neo.march_of_reckless_joy</code> was authored as <code>Sorcery</code> exiling top <code>X+1</code> instead of <code>Instant</code> exiling top <code>X</code>. <code>tests/public_api.json</code> was not updated for <code>CastPermission.group_plays</code>. <code>group_plays</code> is pruned only in <code>expire_turn_cast_grants</code>, not the other 3 grant-pruning methods.</td>
-      </tr>
-      <tr>
-        <td>Scryfall &amp; Oracle conformance across 22 cards + 1 token</td>
-        <td><code>managym/cards/data/*.json</code> + <code>oracle_rulings/*.jsonl</code></td>
-        <td><strong>Mismatch</strong></td>
-        <td><code>token.angel_warrior_4_4_w_flying</code> has extra keyword <code>Vigilance</code>; 4 cards fail Oracle text-box conformance; <code>mh2.inevitable_betrayal</code> leaves ruling <code data-no-check>97e2df5967d7</code> as <code>needs: ["targeted-suspend-card"]</code>; <code>bok.disrupting_shoal</code> and <code>avr.cloudshift</code> ruling rows point at tests that do not exercise the stated ruling.</td>
+        <td><strong>Mismatch (lifecycle leak)</strong></td>
+        <td><code>Effect::GrantPlay</code> calls <code>new_group(plays)</code> before checking whether any object is actually granted, leaving an orphaned <code>group_plays</code> entry whenever 0 cards are granted (e.g. <code>March of Reckless Joy</code> with <code>X = 0</code>); <code>expire_turn_cast_grants</code> early-returns when <code>grants</code> has nothing to drop, so the orphan survives forever.</td>
       </tr>
     </tbody>
   </table>
@@ -1303,70 +1356,109 @@ button.lf-mark-number {
       <tr>
         <td><code>EachSelector.could_produce</code></td>
         <td><code>managym/state/src/ability.rs</code></td>
-        <td><strong>Deleted (good)</strong></td>
-        <td>Replaced by <code>Symbol::CouldProduce(Color)</code> on <code>CardPredicate</code> so <code>Break the Ice</code> and <code>Obsidian Charmaw</code> share one CR 106.7 predicate field.</td>
+        <td>Deleted</td>
+        <td>Unified into <code>Symbol::CouldProduce(Color)</code> on <code>CardPredicate</code>.</td>
       </tr>
       <tr>
         <td><code>Symbol::CouldProduce(Color)</code></td>
         <td><code>managym/state/src/predicate.rs</code></td>
         <td>Keep</td>
-        <td>Single CR 106.7 predicate node composable inside <code>any_of</code> and targeting specs.</td>
+        <td>Single CR 106.7 predicate node with exhaustive <code>reads_could_produce()</code> guard.</td>
       </tr>
       <tr>
         <td><code>PaymentCost::ExileFromHandManaValueX</code></td>
         <td><code>managym/state/src/ability.rs</code></td>
-        <td>Keep (fix callers)</td>
-        <td>Exact sibling of <code>SacrificeManaValueX</code> for CR 107.3c; must integrate with <code>AlternativeCost::exile_from_hand*</code> and <code>legal_x_values</code>.</td>
+        <td>Keep</td>
+        <td>CR 107.3c sibling of <code>SacrificeManaValueX</code>.</td>
       </tr>
       <tr>
         <td><code>Modification::CantCastMoreThanAdditional</code></td>
         <td><code>managym/state/src/effect.rs</code></td>
-        <td>Keep (fix binding + gate)</td>
-        <td>Printed-only lowering into runtime <code>CantCastMoreThan</code>, avoiding a <code>0.4.x</code> wire/token break on <code>CantCastMoreThan.each_turn: u8</code>.</td>
+        <td>Keep</td>
+        <td>Printed-only lowering into runtime <code>CantCastMoreThan</code>; preserves <code>0.4.x</code> wire/token contract.</td>
       </tr>
       <tr>
         <td><code>EffectValue::CardsRevealedThisWay</code> / <code>FrameResults.cards_revealed</code></td>
         <td><code>ability.rs</code> / <code>decision.rs</code></td>
         <td>Keep</td>
-        <td>Survives subsequent zone moves inside <code>RevealUntil</code>'s <code>select_scope</code>, parallel to <code>cards_drawn</code> / <code>life_lost</code>.</td>
+        <td>Survives zone moves inside <code>RevealUntil</code>'s <code>select_scope</code>.</td>
       </tr>
       <tr>
-        <td><code>PlayTerms.group_limit</code> / <code>CastPermission.group_plays</code></td>
-        <td><code>permission.rs</code> / <code>observation.rs</code></td>
+        <td><code>PlayTerms.group_limit</code> / <code>CastPermissions.group_plays</code> / <code>CastPermission.group_plays</code></td>
+        <td><code>permission.rs</code> / <code>cast_permission.rs</code> / <code>observation.rs</code></td>
         <td>Keep for <code>0.4.x</code>; unify with <code>one_of</code> in <code>0.5.0</code></td>
-        <td>Preserves <code>0.4.x</code> public/JSON/token contract for <code>one_of: bool</code> while projecting remaining plays when &gt; 1.</td>
+        <td>Preserves <code>0.4.x</code> contract for <code>one_of: bool</code>; allocate lazily in <code>Effect::GrantPlay</code> so empty selections never create orphan groups.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Biggest Mismatches &amp; Recommendations</h2>
-
-  <h3>1. March of Reckless Joy: Sorcery + top <code>X+1</code> vs. Instant + top <code>X</code></h3>
+  <h2>Biggest Mismatch &amp; Recommendation</h2>
   <p>
-    Both <code>test_check_scryfall.py</code> and <code>conformance_tests</code> catch that <code>neo.march_of_reckless_joy</code> was authored with the wrong card type and wrong exile count. The accompanying tests in <code>neo.rs</code> locked in the buggy <code>X + 1</code> count.
+    <code>CastPermissions::group_plays</code> is documented and maintained as "only live groups with more than one play left", enforced by <code>retain_grants</code> on every expiration path and included in <code>CastPermissions::is_empty()</code> and <code>CanonicalMatchState</code>. Yet <code>Effect::GrantPlay</code> calls <code>self.state.cast_permissions.new_group(plays)</code> before iterating <code>self.select(what, frame)</code> — both calling <code>TrackedState::deref_mut()</code> unnecessarily and pushing an orphaned <code>(group, 2)</code> entry when <code>X = 0</code> or the library is empty. Because <code>expire_turn_cast_grants</code> short-circuits when <code>spent_types.is_empty() &amp;&amp; grants.iter().all(keeps)</code>, that orphan is never pruned.
   </p>
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <p>Current authored definition in <code>managym/cards/data/neo.json</code>:</p>
-      <div class="lf-codeblock" data-path="managym/cards/data/neo.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/neo.json</span><span class="lf-codeblock-range">:844-882</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+      <p>Eager group allocation in <code>managym/src/flow/resolution.rs</code>:</p>
+      <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:6120-6160</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -6106,8 +6124,8 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="6106" data-line="6124"><td class="lf-ln lf-ln-old">6106</td><td class="lf-ln lf-ln-new">6124</td><td class="lf-sign"> </td><td>                    .source_ref()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="6107" data-line="6125"><td class="lf-ln lf-ln-old">6107</td><td class="lf-ln lf-ln-new">6125</td><td class="lf-sign"> </td><td>                    .map(|source| self.state.source_base(source).0);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="6108" data-line="6126"><td class="lf-ln lf-ln-old">6108</td><td class="lf-ln lf-ln-new">6126</td><td class="lf-sign"> </td><td>                let group = terms</td></tr>
+<tr class="lf-add lf-code-row" data-line="6127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6127</td><td class="lf-sign">+</td><td>                    .plays_per_group()</td></tr>
+<tr class="lf-add lf-code-row" data-line="6128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6128</td><td class="lf-sign">+</td><td>                    .map(|plays| self.state.cast_permissions.new_group(plays));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Allocates and pushes <code>(group, 2)</code> even when <code>self.select(what, frame)</code> is empty (e.g. <code>March of Reckless Joy</code> at <code>X = 0</code>) and bypasses <code>cast_permissions_mut()</code>.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="6111" data-line="6129"><td class="lf-ln lf-ln-old">6111</td><td class="lf-ln lf-ln-new">6129</td><td class="lf-sign"> </td><td>                let reads_source = terms</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="6112" data-line="6130"><td class="lf-ln lf-ln-old">6112</td><td class="lf-ln lf-ln-new">6130</td><td class="lf-sign"> </td><td>                    .condition</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="6113" data-line="6131"><td class="lf-ln lf-ln-old">6113</td><td class="lf-ln lf-ln-new">6131</td><td class="lf-sign"> </td><td>                    .as_ref()</td></tr>
+</tbody></table></div></div>
+    
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+      <p>Allocate the group lazily on the first eligible object granted:</p>
+      <pre><code>let mut group = None;
+for object in self.select(what, frame) {
+    // ... existing card/zone guards ...
+    let group = terms.plays_per_group().map(|plays| {
+        *group.get_or_insert_with(|| self.state.cast_permissions_mut().new_group(plays))
+    });
+    // ... build grant and call self.state.cast_permissions_mut().grant(grant) ...
+}</code></pre>
+      <p>Assert <code>assert!(s.game().state.cast_permissions.is_empty());</code> after the <code>X = 0</code> cast in <code>neo.rs::march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed</code>.</p>
+    
+  </div>
+</div>
+
+</section>
+
+<section>
+  <h2>Findings</h2>
+
+  <div class="lf-decision" data-decision-id="f1">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Format managym/cards/data/neo.json so catalog passes 69/69</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+    <p><strong>Scope:</strong> This work (CI blocker: <code>catalog::data_format::data_files_are_canonical</code> fails on <code>["neo.json"]</code>).</p>
+    <div class="lf-codeblock" data-path="managym/cards/data/neo.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/neo.json</span><span class="lf-codeblock-range">:845-866</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-hunk"><td colspan="4">@@ -841,6 +841,46 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="844"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">844</td><td class="lf-sign">+</td><td>  {</td></tr>
 <tr class="lf-add lf-code-row" data-line="845"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">845</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;neo.march_of_reckless_joy&quot;,</td></tr>
 <tr class="lf-add lf-code-row" data-line="846"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">846</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;780e1bf1-e392-40f2-9e84-764dedc5fcd4&quot;,</td></tr>
 <tr class="lf-add lf-code-row" data-line="847"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">847</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;March of Reckless Joy&quot;,</td></tr>
 <tr class="lf-add lf-code-row" data-line="848"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">848</td><td class="lf-sign">+</td><td>    &quot;mana_cost&quot;: &quot;{X}{R}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="849"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">849</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Sorcery&quot;],</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Scryfall has <code>"Instant"</code>, not <code>"Sorcery"</code> (fails <code>test_check_scryfall.py</code>).</td></tr>
+<tr class="lf-add lf-code-row" data-line="849"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">849</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Instant&quot;],</td></tr>
 <tr class="lf-add lf-code-row" data-line="850"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">850</td><td class="lf-sign">+</td><td>    &quot;additional_costs&quot;: [{&quot;AnyNumber&quot;: {&quot;cost&quot;: &quot;ExileFromHand&quot;, &quot;colors_any&quot;: [&quot;Red&quot;]}}],</td></tr>
 <tr class="lf-add lf-code-row" data-line="851"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">851</td><td class="lf-sign">+</td><td>    &quot;spell_effects&quot;: [</td></tr>
 <tr class="lf-add lf-code-row" data-line="852"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">852</td><td class="lf-sign">+</td><td>      {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Shortening <code>what</code> to <code>{"LibraryTop": "X"}</code> makes this object eligible for canonical single-line formatting.</td></tr>
 <tr class="lf-add lf-code-row" data-line="853"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">853</td><td class="lf-sign">+</td><td>        &quot;effect&quot;: &quot;Move&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="854"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">854</td><td class="lf-sign">+</td><td>        &quot;what&quot;: {&quot;LibraryTop&quot;: {&quot;value&quot;: &quot;Arithmetic&quot;, &quot;op&quot;: &quot;Add&quot;, &quot;left&quot;: &quot;X&quot;, &quot;right&quot;: 1}},</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Oracle text says <code>"Exile the top X cards"</code>, not <code>X + 1</code> (fails <code>conformance_tests</code>).</td></tr>
+<tr class="lf-add lf-code-row" data-line="854"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">854</td><td class="lf-sign">+</td><td>        &quot;what&quot;: {&quot;LibraryTop&quot;: &quot;X&quot;},</td></tr>
 <tr class="lf-add lf-code-row" data-line="855"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">855</td><td class="lf-sign">+</td><td>        &quot;to&quot;: &quot;Exile&quot;</td></tr>
 <tr class="lf-add lf-code-row" data-line="856"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">856</td><td class="lf-sign">+</td><td>      },</td></tr>
 <tr class="lf-add lf-code-row" data-line="857"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">857</td><td class="lf-sign">+</td><td>      {</td></tr>
@@ -1379,146 +1471,12 @@ button.lf-mark-number {
 <tr class="lf-add lf-code-row" data-line="864"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">864</td><td class="lf-sign">+</td><td>    &quot;statics&quot;: [</td></tr>
 <tr class="lf-add lf-code-row" data-line="865"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">865</td><td class="lf-sign">+</td><td>      {</td></tr>
 <tr class="lf-add lf-code-row" data-line="866"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">866</td><td class="lf-sign">+</td><td>        &quot;static&quot;: &quot;CostModification&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="867"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">867</td><td class="lf-sign">+</td><td>        &quot;subject&quot;: &quot;This&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="868"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">868</td><td class="lf-sign">+</td><td>        &quot;change&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="869"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">869</td><td class="lf-sign">+</td><td>          &quot;Reduce&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="870"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">870</td><td class="lf-sign">+</td><td>            &quot;amount&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="871"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">871</td><td class="lf-sign">+</td><td>              &quot;Generic&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="872"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">872</td><td class="lf-sign">+</td><td>                &quot;value&quot;: &quot;Arithmetic&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="873"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">873</td><td class="lf-sign">+</td><td>                &quot;op&quot;: &quot;Mul&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="874"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">874</td><td class="lf-sign">+</td><td>                &quot;left&quot;: 2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="875"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">875</td><td class="lf-sign">+</td><td>                &quot;right&quot;: {&quot;TimesAdditionalCostPaid&quot;: &quot;AnyNumber&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="876"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">876</td><td class="lf-sign">+</td><td>              }</td></tr>
-<tr class="lf-add lf-code-row" data-line="877"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">877</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="878"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">878</td><td class="lf-sign">+</td><td>          }</td></tr>
-<tr class="lf-add lf-code-row" data-line="879"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">879</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="880"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">880</td><td class="lf-sign">+</td><td>      }</td></tr>
-<tr class="lf-add lf-code-row" data-line="881"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">881</td><td class="lf-sign">+</td><td>    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="882"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">882</td><td class="lf-sign">+</td><td>    &quot;text_box&quot;: &quot;As an additional cost to cast this spell, you may exile any number of red cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nExile the top X plus one cards of your library. Until the end of your next turn, you may play up to two of those cards.&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="844" data-line="884"><td class="lf-ln lf-ln-old">844</td><td class="lf-ln lf-ln-new">884</td><td class="lf-sign"> </td><td>  {</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="845" data-line="885"><td class="lf-ln lf-ln-old">845</td><td class="lf-ln lf-ln-new">885</td><td class="lf-sign"> </td><td>    &quot;key&quot;: &quot;neo.march_of_wretched_sorrow&quot;,</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="846" data-line="886"><td class="lf-ln lf-ln-old">846</td><td class="lf-ln lf-ln-new">886</td><td class="lf-sign"> </td><td>    &quot;scryfall_id&quot;: &quot;050a604e-6146-4e2e-88a5-863ecb3dfa1f&quot;,</td></tr>
 </tbody></table></div></div>
-    
+    <p>Run <code>MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog</code> under the native build locks and verify <code>catalog</code> passes 69/69.</p>
   </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-      <p>Required fix:</p>
-      <ul>
-        <li>Set <code>"types": ["Instant"]</code>.</li>
-        <li>Set <code>"what": {"LibraryTop": "X"}</code>.</li>
-        <li>Match exact Scryfall Oracle text: <code>"Exile the top X cards of your library. You may play up to two of those cards until the end of your next turn."</code></li>
-        <li>Update <code>neo.rs</code> tests to assert <code>X</code> cards exiled (including instant timing and <code>X = 0</code>).</li>
-      </ul>
-    
-  </div>
-</div>
-
-
-  <h3>2. Disrupting Shoal: <code>ExileFromHandManaValueX</code> splits offer labels and prohibition checks</h3>
-  <p>
-    <code>AlternativeCost::exile_from_hand()</code> only inspects <code>PaymentCost::ExileFromHand</code>, leaving <code>ExileFromHandManaValueX</code> to fall through to the generic mana-cost branch (<code>"Pay {0} instead of the mana cost"</code>). Meanwhile, <code>payable_alternative_branches</code> probes <code>cast_tail_cost_from</code> directly instead of <code>legal_x_values</code>, so a mana-value cast prohibition can be bypassed during priority offer checks and dead-end inside <code>AnnounceX</code>.
-  </p>
-  <div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-      <div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/card.rs</span><span class="lf-codeblock-range">:5595-5632</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5594,6 +5594,40 @@ impl AlternativeCost {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5595" data-line="5595"><td class="lf-ln lf-ln-old">5595</td><td class="lf-ln lf-ln-new">5595</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5596" data-line="5596"><td class="lf-ln lf-ln-old">5596</td><td class="lf-ln lf-ln-new">5596</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="5597"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5597</td><td class="lf-sign">+</td><td>    /// The predicate of the card whose mana value is the X this alternative</td></tr>
-<tr class="lf-add lf-code-row" data-line="5598"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5598</td><td class="lf-sign">+</td><td>    /// announces by exiling it from hand (CR 107.3c).</td></tr>
-<tr class="lf-add lf-code-row" data-line="5599"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5599</td><td class="lf-sign">+</td><td>    pub fn exile_from_hand_mana_value_x(&amp;self) -&gt; Option&lt;&amp;crate::predicate::CardPredicate&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5600"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5600</td><td class="lf-sign">+</td><td>        let Self::Pay { cost, .. } = self else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5601"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5601</td><td class="lf-sign">+</td><td>            return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="5602"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5602</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="5603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5603</td><td class="lf-sign">+</td><td>        let parts = match cost.as_ref() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5604"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5604</td><td class="lf-sign">+</td><td>            PaymentCost::All(parts) =&gt; parts.as_slice(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5605</td><td class="lf-sign">+</td><td>            cost =&gt; std::slice::from_ref(cost),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5606</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="5607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5607</td><td class="lf-sign">+</td><td>        parts.iter().find_map(|part| match part {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5608</td><td class="lf-sign">+</td><td>            PaymentCost::ExileFromHandManaValueX(predicate) =&gt; Some(&amp;**predicate),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5609"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5609</td><td class="lf-sign">+</td><td>            _ =&gt; None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5610</td><td class="lf-sign">+</td><td>        })</td></tr>
-<tr class="lf-add lf-code-row" data-line="5611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5611</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5612</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="5613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5613</td><td class="lf-sign">+</td><td>    /// How many cards this alternative exiles from its caster&#39;s hand</td></tr>
-<tr class="lf-add lf-code-row" data-line="5614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5614</td><td class="lf-sign">+</td><td>    /// (Commandeer&#39;s &quot;two blue cards&quot;).</td></tr>
-<tr class="lf-add lf-code-row" data-line="5615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5615</td><td class="lf-sign">+</td><td>    pub fn exile_from_hand_count(&amp;self) -&gt; usize {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5616</td><td class="lf-sign">+</td><td>        let cost = match self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5617</td><td class="lf-sign">+</td><td>            Self::Pay { cost, .. } =&gt; cost.as_ref(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5618</td><td class="lf-sign">+</td><td>            Self::Evoke(cost) | Self::Blitz(cost) =&gt; cost,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5619</td><td class="lf-sign">+</td><td>            _ =&gt; return 0,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5620</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="5621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5621</td><td class="lf-sign">+</td><td>        let parts = match cost {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5622</td><td class="lf-sign">+</td><td>            PaymentCost::All(parts) =&gt; parts.as_slice(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5623</td><td class="lf-sign">+</td><td>            cost =&gt; std::slice::from_ref(cost),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5624</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="5625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5625</td><td class="lf-sign">+</td><td>        parts</td></tr>
-<tr class="lf-add lf-code-row" data-line="5626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5626</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5627</td><td class="lf-sign">+</td><td>            .filter(|part| matches!(part, PaymentCost::ExileFromHand(_)))</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Only counts <code>ExileFromHand(_)</code>; <code>exile_from_hand()</code> above likewise ignores <code>ExileFromHandManaValueX</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="5628"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5628</td><td class="lf-sign">+</td><td>            .count()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5629</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5630</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5597" data-line="5631"><td class="lf-ln lf-ln-old">5597</td><td class="lf-ln lf-ln-new">5631</td><td class="lf-sign"> </td><td>    /// The life paid alongside this alternative&#39;s other costs (Force of</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5598" data-line="5632"><td class="lf-ln lf-ln-old">5598</td><td class="lf-ln lf-ln-new">5632</td><td class="lf-sign"> </td><td>    /// Will&#39;s &quot;pay 1 life and exile a blue card&quot;).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5599" data-line="5633"><td class="lf-ln lf-ln-old">5599</td><td class="lf-ln lf-ln-new">5633</td><td class="lf-sign"> </td><td>    pub fn life(&amp;self) -&gt; u32 {</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:4216-4235</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -4171,6 +4216,21 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4171" data-line="4216"><td class="lf-ln lf-ln-old">4171</td><td class="lf-ln lf-ln-new">4216</td><td class="lf-sign"> </td><td>                .clone()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4172" data-line="4217"><td class="lf-ln lf-ln-old">4172</td><td class="lf-ln lf-ln-new">4217</td><td class="lf-sign"> </td><td>                .choose_alternative(CastAlternative::Cost(index))?</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4173" data-line="4218"><td class="lf-ln lf-ln-old">4173</td><td class="lf-ln lf-ln-new">4218</td><td class="lf-sign"> </td><td>                .replacing_x(true, &amp;costs[index]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="4219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4219</td><td class="lf-sign">+</td><td>            // CR 107.3c: X is the exiled card&#39;s mana value, so the cost is</td></tr>
-<tr class="lf-add lf-code-row" data-line="4220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4220</td><td class="lf-sign">+</td><td>            // payable when some card in hand makes it so.</td></tr>
-<tr class="lf-add lf-code-row" data-line="4221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4221</td><td class="lf-sign">+</td><td>            if let Some(predicate) = costs[index].exile_from_hand_mana_value_x() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4222</td><td class="lf-sign">+</td><td>                return self</td></tr>
-<tr class="lf-add lf-code-row" data-line="4223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4223</td><td class="lf-sign">+</td><td>                    .hand_exile_mana_values(player, object, predicate)</td></tr>
-<tr class="lf-add lf-code-row" data-line="4224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4224</td><td class="lf-sign">+</td><td>                    .into_iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="4225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4225</td><td class="lf-sign">+</td><td>                    .find_map(|x| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4226</td><td class="lf-sign">+</td><td>                        let probe = CastChoices {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4227</td><td class="lf-sign">+</td><td>                            x,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4228</td><td class="lf-sign">+</td><td>                            ..accepted.clone()</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Bypasses <code>cast_prohibitions</code> / <code>legal_x_values</code> when probing candidate X values.</td></tr>
-<tr class="lf-add lf-code-row" data-line="4229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4229</td><td class="lf-sign">+</td><td>                        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="4230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4230</td><td class="lf-sign">+</td><td>                        self.cast_tail_cost_from(player, object, &amp;probe, 0)</td></tr>
-<tr class="lf-add lf-code-row" data-line="4231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4231</td><td class="lf-sign">+</td><td>                    })</td></tr>
-<tr class="lf-add lf-code-row" data-line="4232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4232</td><td class="lf-sign">+</td><td>                    .map(|cost| (accepted, index, cost));</td></tr>
-<tr class="lf-add lf-code-row" data-line="4233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4233</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4174" data-line="4234"><td class="lf-ln lf-ln-old">4174</td><td class="lf-ln lf-ln-new">4234</td><td class="lf-sign"> </td><td>            self.cast_tail_cost_from(player, object, &amp;accepted, 0)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4175" data-line="4235"><td class="lf-ln lf-ln-old">4175</td><td class="lf-ln lf-ln-new">4235</td><td class="lf-sign"> </td><td>                .map(|cost| (accepted, index, cost))</td></tr>
-</tbody></table></div></div>
-    
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-      <ul>
-        <li>Handle <code>cost.exile_from_hand_mana_value_x()</code> in <code>action.rs:794</code>, <code>action.rs:1242</code>, and <code>decision_context.rs:825</code> (e.g. <code>"Exile a card with mana value X from your hand instead of paying the mana cost"</code> and <code>"Pay the mana cost"</code> on Decline).</li>
-        <li>Route the <code>ExileFromHandManaValueX</code> check in <code>payable_alternative_branches</code> through <code>legal_x_values</code> so priority offers and <code>AnnounceX</code> share one authority, and cap <code>XAnnouncements::Scan</code> at the maximum pitchable hand MV.</li>
-      </ul>
-    
-  </div>
-</div>
-
-</section>
-
-<section>
-  <h2>Findings</h2>
-
-  <div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">March of Reckless Joy is an Instant exiling top X (not Sorcery, X+1)</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (blocks <code>test_check_scryfall.py</code> and <code>conformance_tests</code>).</p>
-    <p>Update <code>managym/cards/data/neo.json</code> and <code>managym/cards/tests/cards/neo.rs</code>.</p>
-  </div>
-  <div data-choice="f1" data-label="March of Reckless Joy is an Instant exiling top X (not Sorcery, X+1)">
+  <div data-choice="f1" data-label="Format managym/cards/data/neo.json so catalog passes 69/69">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1528,33 +1486,14 @@ button.lf-mark-number {
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Angel Warrior Token has Flying only (no Vigilance) + 4 Oracle text mismatches</span>
+    <span class="lf-decision-title">Lazily allocate CastPermissions::new_group in Effect::GrantPlay</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (blocks <code>conformance_tests</code> — 8 failures total).</p>
-    <div class="lf-codeblock" data-path="managym/cards/data/tokens.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/tokens.json</span><span class="lf-codeblock-range">:106-117</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -103,6 +103,18 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>  {</td></tr>
-<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;token.angel_warrior_4_4_w_flying&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;91098481-46c2-49bf-8123-e9cab2f22b84&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Angel Warrior Token&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>    &quot;color_override&quot;: [&quot;White&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Creature&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>    &quot;subtypes&quot;: [&quot;Angel&quot;, &quot;Warrior&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>    &quot;power&quot;: 4,</td></tr>
-<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>    &quot;toughness&quot;: 4,</td></tr>
-<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>    &quot;keywords&quot;: [&quot;flying&quot;, &quot;vigilance&quot;],</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Scryfall <code>tznr #1</code> has <code>"keywords": ["Flying"]</code> only.</td></tr>
-<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>    &quot;text_box&quot;: &quot;Flying, vigilance&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>  },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="106" data-line="118"><td class="lf-ln lf-ln-old">106</td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign"> </td><td>  {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="107" data-line="119"><td class="lf-ln lf-ln-old">107</td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign"> </td><td>    &quot;key&quot;: &quot;token.angelo&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="108" data-line="120"><td class="lf-ln lf-ln-old">108</td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign"> </td><td>    &quot;scryfall_id&quot;: &quot;54347961-0a41-4f62-b47e-2afa0ca07b21&quot;,</td></tr>
-</tbody></table></div></div>
-    <p>Also align <code>text_box</code> on <code>znr.emerias_call</code>, <code>znr.cleansing_wildfire</code>, <code>thb.cling_to_dust</code>, <code>mh3.kozileks_command</code>, and <code>mh3.legion_leadership</code> with Scryfall Oracle text.</p>
+    <p><strong>Scope:</strong> This work (prevents permanent <code>group_plays</code> state/digest leak on <code>March of Reckless Joy</code> <code>X = 0</code> and avoids eager <code>TrackedState::deref_mut()</code>).</p>
+    <p>Update <code>managym/src/flow/resolution.rs:6126</code>, assert <code>cast_permissions.is_empty()</code> after the <code>X = 0</code> cast in <code>neo.rs</code>, rebuild the extension, and re-run <code>cargo fmt --all -- --check</code> and <code>n_r</code>.</p>
   </div>
-  <div data-choice="f2" data-label="Angel Warrior Token has Flying only (no Vigilance) + 4 Oracle text mismatches">
+  <div data-choice="f2" data-label="Lazily allocate CastPermissions::new_group in Effect::GrantPlay">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1564,63 +1503,13 @@ button.lf-mark-number {
 
   <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Disrupting Shoal offer/prompt text and cast-prohibition split</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Revert unrelated Sol Ring -&gt; Bonesplitter edits in csp.rs and close tsp.jsonl shared suspend-target rows</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (user-visible offer contract + dead-end offer bug).</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/action.rs</span><span class="lf-codeblock-range">:788-822</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -756,22 +782,43 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="788"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">788</td><td class="lf-sign">+</td><td>                    step,</td></tr>
-<tr class="lf-add lf-code-row" data-line="789"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">789</td><td class="lf-sign">+</td><td>                }) =&gt; match self</td></tr>
-<tr class="lf-add lf-code-row" data-line="790"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">790</td><td class="lf-sign">+</td><td>                    .cast_cost_prompt(*player, *object, cast, *step)</td></tr>
-<tr class="lf-add lf-code-row" data-line="791"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">791</td><td class="lf-sign">+</td><td>                    .as_ref()?</td></tr>
-<tr class="lf-add lf-code-row" data-line="792"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">792</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="761" data-line="793"><td class="lf-ln lf-ln-old">761</td><td class="lf-ln lf-ln-new">793</td><td class="lf-sign"> </td><td>                    CastCostPrompt::Alternative(_, cost) =&gt; Some(match cost {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="762" data-line="794"><td class="lf-ln lf-ln-old">762</td><td class="lf-ln lf-ln-new">794</td><td class="lf-sign"> </td><td>                        cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand().is_some() =&gt; {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Disrupting Shoal misses <code>exile_from_hand().is_some()</code> and falls through to <code>Pay {0} instead of the mana cost</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="795"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">795</td><td class="lf-sign">+</td><td>                            let cards = match cost.exile_from_hand_count() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="796"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">796</td><td class="lf-sign">+</td><td>                                2 =&gt; &quot;two cards&quot;.to_string(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="797"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">797</td><td class="lf-sign">+</td><td>                                1 =&gt; &quot;a card&quot;.to_string(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="798"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">798</td><td class="lf-sign">+</td><td>                                n =&gt; format!(&quot;{n} cards&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="799"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">799</td><td class="lf-sign">+</td><td>                            };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="763" data-line="800"><td class="lf-ln lf-ln-old">763</td><td class="lf-ln lf-ln-new">800</td><td class="lf-sign"> </td><td>                            match cost.life() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="801"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">801</td><td class="lf-sign">+</td><td>                                0 =&gt; format!(&quot;Exile {cards} from your hand instead of paying the mana cost&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="802"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">802</td><td class="lf-sign">+</td><td>                                life =&gt; format!(&quot;Pay {life} life and exile {cards} from your hand instead of paying the mana cost&quot;),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="766" data-line="803"><td class="lf-ln lf-ln-old">766</td><td class="lf-ln lf-ln-new">803</td><td class="lf-sign"> </td><td>                            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="767" data-line="804"><td class="lf-ln lf-ln-old">767</td><td class="lf-ln lf-ln-new">804</td><td class="lf-sign"> </td><td>                        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="768" data-line="805"><td class="lf-ln lf-ln-old">768</td><td class="lf-ln lf-ln-new">805</td><td class="lf-sign"> </td><td>                        AlternativeCost::Surge(cost) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="769" data-line="806"><td class="lf-ln lf-ln-old">769</td><td class="lf-ln lf-ln-new">806</td><td class="lf-sign"> </td><td>                            format!(&quot;Surge {}&quot;, cost_description(cost))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="770" data-line="807"><td class="lf-ln lf-ln-old">770</td><td class="lf-ln lf-ln-new">807</td><td class="lf-sign"> </td><td>                        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="808"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">808</td><td class="lf-sign">+</td><td>                        route @ AlternativeCost::Pay {</td></tr>
-<tr class="lf-add lf-code-row" data-line="809"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">809</td><td class="lf-sign">+</td><td>                            cost, cast_with, ..</td></tr>
-<tr class="lf-add lf-code-row" data-line="810"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">810</td><td class="lf-sign">+</td><td>                        } =&gt; match cost.as_ref() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="811"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">811</td><td class="lf-sign">+</td><td>                            crate::state::ability::PaymentCost::OpponentGainsLife(life) =&gt; format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="812"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">812</td><td class="lf-sign">+</td><td>                                &quot;Have an opponent gain {life} life instead of paying the mana cost&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="813"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">813</td><td class="lf-sign">+</td><td>                            ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="814"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">814</td><td class="lf-sign">+</td><td>                            _ if *cast_with == Some(PlayKeyword::AlternativeCost) =&gt; format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="815"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">815</td><td class="lf-sign">+</td><td>                                &quot;Pay the printed alternative cost {}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="816"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">816</td><td class="lf-sign">+</td><td>                                cost_description(&amp;route.mana())</td></tr>
-<tr class="lf-add lf-code-row" data-line="817"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">817</td><td class="lf-sign">+</td><td>                            ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="818"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">818</td><td class="lf-sign">+</td><td>                            _ =&gt; format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="819"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">819</td><td class="lf-sign">+</td><td>                                &quot;Pay {} instead of the mana cost&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="820"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">820</td><td class="lf-sign">+</td><td>                                cost_description(&amp;route.mana())</td></tr>
-<tr class="lf-add lf-code-row" data-line="821"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">821</td><td class="lf-sign">+</td><td>                            ),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="775" data-line="822"><td class="lf-ln lf-ln-old">775</td><td class="lf-ln lf-ln-new">822</td><td class="lf-sign"> </td><td>                        },</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -804,10 +851,15 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="804" data-line="851"><td class="lf-ln lf-ln-old">804</td><td class="lf-ln lf-ln-new">851</td><td class="lf-sign"> </td><td>                    }),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="805" data-line="852"><td class="lf-ln lf-ln-old">805</td><td class="lf-ln lf-ln-new">852</td><td class="lf-sign"> </td><td>                    CastCostPrompt::Casualty(_, instance) =&gt; Some(format!(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="806" data-line="853"><td class="lf-ln lf-ln-old">806</td><td class="lf-ln lf-ln-new">853</td><td class="lf-sign"> </td><td>                        &quot;Casualty {}: sacrifice a creature with power {} or greater (from {} #{})&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="807"><td class="lf-ln lf-ln-old">807</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        instance.power, instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="808" data-line="858"><td class="lf-ln lf-ln-old">808</td><td class="lf-ln lf-ln-new">858</td><td class="lf-sign"> </td><td>                    )),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="809" data-line="859"><td class="lf-ln lf-ln-old">809</td><td class="lf-ln lf-ln-new">859</td><td class="lf-sign"> </td><td>                    CastCostPrompt::Conspire(_, grant) =&gt; Some(format!(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="810"><td class="lf-ln lf-ln-old">810</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        &quot;Conspire with {} #{}&quot;, self.observed_object_name(grant.source), self.observed_object_id(grant.source).0</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="811" data-line="863"><td class="lf-ln lf-ln-old">811</td><td class="lf-ln lf-ln-new">863</td><td class="lf-sign"> </td><td>                    )),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="812" data-line="864"><td class="lf-ln lf-ln-old">812</td><td class="lf-ln lf-ln-new">864</td><td class="lf-sign"> </td><td>                    CastCostPrompt::Additional(_, _, cost) =&gt; match cost {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="813" data-line="865"><td class="lf-ln lf-ln-old">813</td><td class="lf-ln lf-ln-new">865</td><td class="lf-sign"> </td><td>                        AdditionalCost::Bargain =&gt; {</td></tr>
-</tbody></table></div></div>
+    <p><strong>Scope:</strong> Optional polish (not blocking). Three unrelated tests in <code>managym/cards/tests/cards/csp.rs</code> (lines 40, 127, 152) changed <code>Sol Ring</code> to <code>Bonesplitter</code>; <code>tsp.living_end</code> and <code>tsp.greater_gargadon</code> in <code>tsp.jsonl</code> still list <code>needs: ["targeted-suspend-card"]</code> for hash <code data-no-check>97e2df5967d7</code>.</p>
   </div>
-  <div data-choice="f3" data-label="Disrupting Shoal offer/prompt text and cast-prohibition split">
+  <div data-choice="f3" data-label="Revert unrelated Sol Ring -&gt; Bonesplitter edits in csp.rs and close tsp.jsonl shared suspend-target rows">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1630,174 +1519,13 @@ button.lf-mark-number {
 
   <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">CantCastMoreThanAdditional fails text_observation gate and hardcodes frame.actor</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (blocks <code>test_text_observation.py</code> + second-caller correctness).</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:3838-3855</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3845,6 +3837,20 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3845" data-line="3837"><td class="lf-ln lf-ln-old">3845</td><td class="lf-ln lf-ln-new">3837</td><td class="lf-sign"> </td><td>                    .filter(|object| self.state.permanent_of(*object).is_some());</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3846" data-line="3838"><td class="lf-ln lf-ln-old">3846</td><td class="lf-ln lf-ln-new">3838</td><td class="lf-sign"> </td><td>                Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3847" data-line="3839"><td class="lf-ln lf-ln-old">3847</td><td class="lf-ln lf-ln-new">3839</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3840"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3840</td><td class="lf-sign">+</td><td>            // CR 601.3, 611.2a: the matching spells cast so far plus `count`.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3841"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3841</td><td class="lf-sign">+</td><td>            (Modification::CantCastMoreThanAdditional { spells, count }, _) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3842"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3842</td><td class="lf-sign">+</td><td>                let asker = frame.source_ref().map_or(Asker::Rules, Asker::Source);</td></tr>
-<tr class="lf-add lf-code-row" data-line="3843"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3843</td><td class="lf-sign">+</td><td>                let already = self.state.turn.casts.this_turn[frame.actor.0]</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Reads <code>frame.actor.0</code> instead of each affected <code>Affected::Player(player)</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3844"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3844</td><td class="lf-sign">+</td><td>                    .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="3845"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3845</td><td class="lf-sign">+</td><td>                    .filter(|&amp;&amp;cast| self.recorded_cast_matches_predicate(cast, spells, asker))</td></tr>
-<tr class="lf-add lf-code-row" data-line="3846"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3846</td><td class="lf-sign">+</td><td>                    .count();</td></tr>
-<tr class="lf-add lf-code-row" data-line="3847"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3847</td><td class="lf-sign">+</td><td>                Modification::CantCastMoreThan {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3848"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3848</td><td class="lf-sign">+</td><td>                    spells: spells.clone(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3849"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3849</td><td class="lf-sign">+</td><td>                    each_turn: u8::try_from(already)</td></tr>
-<tr class="lf-add lf-code-row" data-line="3850"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3850</td><td class="lf-sign">+</td><td>                        .unwrap_or(u8::MAX)</td></tr>
-<tr class="lf-add lf-code-row" data-line="3851"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3851</td><td class="lf-sign">+</td><td>                        .saturating_add(*count),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3852"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3852</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3853"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3853</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3848" data-line="3854"><td class="lf-ln lf-ln-old">3848</td><td class="lf-ln lf-ln-new">3854</td><td class="lf-sign"> </td><td>            (modification, _) =&gt; modification.resolve(|value| self.effect_value(value, frame)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3849" data-line="3855"><td class="lf-ln lf-ln-old">3849</td><td class="lf-ln lf-ln-new">3855</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3850" data-line="3856"><td class="lf-ln lf-ln-old">3850</td><td class="lf-ln lf-ln-new">3856</td><td class="lf-sign"> </td><td>        if let Modification::Replacement(effect) = &amp;mut modification {</td></tr>
-</tbody></table></div></div>
-    <p>Add <code>CantCastMoreThanAdditional</code> to <code>NATIVELY_DESCRIBED</code> in <code>tests/semantic/test_text_observation.py</code>, bind per affected player in <code>Effect::ApplyContinuous</code>, and reject it inside <code>StaticAbility</code> in <code>authoring/rows.rs</code>.</p>
-  </div>
-  <div data-choice="f4" data-label="CantCastMoreThanAdditional fails text_observation gate and hardcodes frame.actor">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">LayerValueEnv dropped could_produce guard while DerivedStatus calls layer_board()</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (prevents re-entrant <code>compute_board</code> recursion with indirect mana sources).</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/layers.rs</span><span class="lf-codeblock-range">:5431-5448</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5431,6 +5430,22 @@ enum DerivedStatus&lt;&#39;a&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5431" data-line="5430"><td class="lf-ln lf-ln-old">5431</td><td class="lf-ln lf-ln-new">5430</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5432" data-line="5431"><td class="lf-ln lf-ln-old">5432</td><td class="lf-ln lf-ln-new">5431</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5433" data-line="5432"><td class="lf-ln lf-ln-old">5433</td><td class="lf-ln lf-ln-new">5432</td><td class="lf-sign"> </td><td>impl DerivedStatus&lt;&#39;_&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5433"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5433</td><td class="lf-sign">+</td><td>    /// CR 106.7. A source that asks what other permanents could produce is</td></tr>
-<tr class="lf-add lf-code-row" data-line="5434"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5434</td><td class="lf-sign">+</td><td>    /// resolved on the completed board. The asked predicate never itself asks</td></tr>
-<tr class="lf-add lf-code-row" data-line="5435"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5435</td><td class="lf-sign">+</td><td>    /// (no card does), which keeps that resolution finite.</td></tr>
-<tr class="lf-add lf-code-row" data-line="5436"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5436</td><td class="lf-sign">+</td><td>    fn could_produce(&amp;self, color: Color) -&gt; bool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5437"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5437</td><td class="lf-sign">+</td><td>        let Self::Live { game, id, view, .. } = self else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5438"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5438</td><td class="lf-sign">+</td><td>            return false;</td></tr>
-<tr class="lf-add lf-code-row" data-line="5439"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5439</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="5440"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5440</td><td class="lf-sign">+</td><td>        let mut types = crate::state::mana::ManaTypeSet::EMPTY;</td></tr>
-<tr class="lf-add lf-code-row" data-line="5441"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5441</td><td class="lf-sign">+</td><td>        let mut indirect = false;</td></tr>
-<tr class="lf-add lf-code-row" data-line="5442"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5442</td><td class="lf-sign">+</td><td>        game.collect_view_mana_types(*id, view, &amp;mut types, &amp;mut |_, _| indirect = true);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5443"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5443</td><td class="lf-sign">+</td><td>        if indirect {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5444"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5444</td><td class="lf-sign">+</td><td>            types = game.permanent_producible_mana_types_on(&amp;game.layer_board(), [*id]);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Calling <code>game.layer_board()</code> while <code>compute_board</code> is still running recurses infinitely.</td></tr>
-<tr class="lf-add lf-code-row" data-line="5445"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5445</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5446"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5446</td><td class="lf-sign">+</td><td>        types.contains(color as usize)</td></tr>
-<tr class="lf-add lf-code-row" data-line="5447"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5447</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5448"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5448</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5434" data-line="5449"><td class="lf-ln lf-ln-old">5434</td><td class="lf-ln lf-ln-new">5449</td><td class="lf-sign"> </td><td>    fn copiable_supertypes(&amp;self) -&gt; SupertypeMask {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5435" data-line="5450"><td class="lf-ln lf-ln-old">5435</td><td class="lf-ln lf-ln-new">5450</td><td class="lf-sign"> </td><td>        match self {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5436" data-line="5451"><td class="lf-ln lf-ln-old">5436</td><td class="lf-ln lf-ln-new">5451</td><td class="lf-sign"> </td><td>            Self::Entering { entry, .. } =&gt; entry.record.supertypes.mask(),</td></tr>
-</tbody></table></div></div>
-    <p>Restore a predicate guard in <code>LayerValueEnv</code> (<code>layers.rs:2700</code>) for <code>Symbol::CouldProduce</code> and add a <code>Reflecting Pool</code> + <code>Break the Ice</code> test.</p>
-  </div>
-  <div data-choice="f5" data-label="LayerValueEnv dropped could_produce guard while DerivedStatus calls layer_board()">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Record 0.4.x public API snapshot and unify CastPermissions.group_plays pruning</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (blocks <code>public_api.py check</code> and <code>test_public_api_contract.py</code>).</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/cast_permission.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/cast_permission.rs</span><span class="lf-codeblock-range">:698-707</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -675,6 +699,10 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="675" data-line="699"><td class="lf-ln lf-ln-old">675</td><td class="lf-ln lf-ln-new">699</td><td class="lf-sign"> </td><td>        let permissions = self.state.cast_permissions_mut();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="676" data-line="700"><td class="lf-ln lf-ln-old">676</td><td class="lf-ln lf-ln-new">700</td><td class="lf-sign"> </td><td>        permissions.spent_types.clear();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="677" data-line="701"><td class="lf-ln lf-ln-old">677</td><td class="lf-ln lf-ln-new">701</td><td class="lf-sign"> </td><td>        permissions.grants.retain(keeps);</td></tr>
-<tr class="lf-add lf-code-row" data-line="702"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">702</td><td class="lf-sign">+</td><td>        let grants = &amp;permissions.grants;</td></tr>
-<tr class="lf-add lf-code-row" data-line="703"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">703</td><td class="lf-sign">+</td><td>        permissions</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Other grant-pruning sites (<code>prune_lost_control_play_grants</code>, <code>expire_end_step_cast_grants</code>, <code>expire_next_turn_cast_grants</code>) do not prune <code>group_plays</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="704"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">704</td><td class="lf-sign">+</td><td>            .group_plays</td></tr>
-<tr class="lf-add lf-code-row" data-line="705"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">705</td><td class="lf-sign">+</td><td>            .retain(|(group, _)| grants.iter().any(|grant| grant.group == Some(*group)));</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="678" data-line="706"><td class="lf-ln lf-ln-old">678</td><td class="lf-ln lf-ln-new">706</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="679" data-line="707"><td class="lf-ln lf-ln-old">679</td><td class="lf-ln lf-ln-new">707</td><td class="lf-sign"> </td><td></td></tr>
-</tbody></table></div></div>
-    <p>Run <code>uv run python scripts/public_api.py record</code>, centralize <code>group_plays</code> pruning via <code>CastPermissions::retain_grants</code>, and reject <code>group_limit: Some(0)</code> or <code>one_of: true</code> + <code>group_limit: Some(_)</code> in <code>authoring/rows.rs</code>.</p>
-  </div>
-  <div data-choice="f6" data-label="Record 0.4.x public API snapshot and unify CastPermissions.group_plays pruning">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f7">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Close stale needs row and inaccurate Oracle ruling / XMage witnesses</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (ruling fidelity and external-engine parity).</p>
-    <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/mh2.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/mh2.jsonl</span><span class="lf-codeblock-range">:164-184</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -161,3 +161,25 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.break_the_ice&quot;,&quot;published_at&quot;:&quot;2021-06-18&quot;,&quot;ruling_hash&quot;:&quot;3b597fe58f06&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::mh2::break_the_ice::targets_snow_and_colorless_lands_including_tapped_and_spares_colored_ones&quot;,&quot;summary&quot;:&quot;A land \&quot;is snow\&quot; if it has the snow supertype.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.break_the_ice&quot;,&quot;published_at&quot;:&quot;2021-06-18&quot;,&quot;ruling_hash&quot;:&quot;b888129c20f9&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::mh2::break_the_ice::targets_snow_and_colorless_lands_including_tapped_and_spares_colored_ones&quot;,&quot;summary&quot;:&quot;Break the Ice cares about what kind of mana could be produced by abilities of a land, even if that ability couldn&#39;t currently be activated. For example, a land with \&quot;{T}: Add {C}\&quot; is still a legal target even if it is currently tapped.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.break_the_ice&quot;,&quot;published_at&quot;:&quot;2024-01-12&quot;,&quot;ruling_hash&quot;:&quot;78eae6fd2f1a&quot;,&quot;summary&quot;:&quot;A spell with overload has one target unless the overload cost was paid, then none.&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::mh2::break_the_ice::overload_destroys_each_matching_land_and_spares_the_rest&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.break_the_ice&quot;,&quot;published_at&quot;:&quot;2024-01-12&quot;,&quot;ruling_hash&quot;:&quot;f4ca500f1cca&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An overloaded spell doesn&#39;t target, so hexproof and protection don&#39;t stop it.&quot;,&quot;test&quot;:&quot;cards::rtr::cyclonic_rift_overload_returns_each_opposing_nonland_permanent&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;05b71af8bfdf&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A card with no mana cost can&#39;t be cast normally.&quot;,&quot;test&quot;:&quot;cards::tsp::living_end_is_black_by_its_color_indicator_and_cannot_be_cast_from_hand&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;05eaa6356776&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An alternative cost equal to a missing mana cost can&#39;t be paid.&quot;,&quot;test&quot;:&quot;cards::tsp::living_end_cannot_be_flashed_back_for_its_missing_mana_cost&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;2b3bf5722b11&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Suspend exiles with time counters, removes one each upkeep and offers the cast after the last.&quot;,&quot;test&quot;:&quot;cards::tsp::suspend_counts_down_on_its_owners_upkeeps_then_living_end_swaps_creatures&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;38af7a6e3d07&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A free cast&#39;s mana value comes from its mana cost.&quot;,&quot;test&quot;:&quot;cards::tsp::living_end_sacrifices_every_creature_at_once&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;60ce3c8bb200&quot;,&quot;summary&quot;:&quot;Suspending is not casting and does not use the stack.&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::tsp::suspend_exiles_the_card_face_up_without_using_the_stack&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;8acf5c6a8c5d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Suspend is allowed whenever the cast could begin, regardless of mana cost or targets.&quot;,&quot;test&quot;:&quot;cards::tsp::suspend_needs_the_timing_the_card_could_be_cast_with&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;97e2df5967d7&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;summary&quot;:&quot;A suspended spell chooses targets when cast.&quot;,&quot;needs&quot;:[&quot;targeted-suspend-card&quot;]}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>mh2.inevitable_betrayal</code> is itself a targeted suspend card — should be <code>tested</code>, not <code>needs: ["targeted-suspend-card"]</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;bc8e8f415028&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Cards exiled with suspend are face up.&quot;,&quot;test&quot;:&quot;cards::tsp::suspend_exiles_the_card_face_up_without_using_the_stack&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;bf34a33a65e7&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A countered upkeep trigger removes nothing and returns next upkeep.&quot;,&quot;test&quot;:&quot;cards::tdm::taigam_suspend_triggers_can_be_countered_and_see_any_removal&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.break_the_ice&quot;,&quot;published_at&quot;:&quot;2024-01-12&quot;,&quot;ruling_hash&quot;:&quot;34b09243b5e3&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::otj::overload_cost_takes_taxes_without_changing_mana_value&quot;,&quot;summary&quot;:&quot;Taxes and reductions apply to the overload cost without changing mana value.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.break_the_ice&quot;,&quot;published_at&quot;:&quot;2024-01-12&quot;,&quot;ruling_hash&quot;:&quot;484b333b0489&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::otj::a_free_cast_is_never_overloaded&quot;,&quot;summary&quot;:&quot;A free cast can&#39;t also pay the overload cost.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;48671f571217&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::tdm::taigam_countered_cast_trigger_strands_the_card&quot;,&quot;summary&quot;:&quot;A card with no time counters is not suspended.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;6370f845511c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::cmr::volcanic_torrent_offers_regent_and_its_free_omen&quot;,&quot;summary&quot;:&quot;A cascade cast that waives the mana cost fixes X at zero.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;742d209c424a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::tsp::a_declined_suspend_cast_leaves_the_card_exiled_and_no_longer_suspended&quot;,&quot;summary&quot;:&quot;The last-counter cast is optional and ignores card-type timing; declined, the card stays exiled and unsuspended.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;7996f050cd76&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::eoe::ruling_free_cast_still_pays_additional_costs&quot;,&quot;summary&quot;:&quot;Casting without paying a mana cost allows no other alternative cost.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;83ef2090e6b6&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::tdm::taigam_countered_cast_trigger_strands_the_card&quot;,&quot;summary&quot;:&quot;Countering the cast trigger strands the card.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;mh2.inevitable_betrayal&quot;,&quot;published_at&quot;:&quot;2024-02-02&quot;,&quot;ruling_hash&quot;:&quot;be275c5c8a05&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::tdm::taigam_external_removal_of_the_last_time_counter_offers_the_cast&quot;,&quot;summary&quot;:&quot;Any removal of the last time counter triggers the cast.&quot;}</td></tr>
-</tbody></table></div></div>
-    <ul>
-      <li><strong><code>bok.disrupting_shoal</code>:</strong> ruling <code data-no-check>f471aa625b44</code> ({X} in hand card's cost = 0) currently points to a test with only <code>Counterspell</code> and <code>Opt</code>; ruling <code data-no-check>69f4791f0515</code> checks <code>stack.x</code> but not stack MV (e.g. <code>Spell Snare</code>); also add XMage scenarios for mana payment <code>{X}{U}{U}</code> and split card pitch (<code>Fire // Ice</code>).</li>
-      <li><strong><code>avr.cloudshift</code>:</strong> ruling <code data-no-check>1ba5661908d9</code> never passes the turn after <code>Act of Treason</code> to prove indefinite control; ruling <code data-no-check>272bb829edb2</code> never casts a targeting or untargeted spell at the blinked creature.</li>
-      <li><strong><code>csp.commandeer</code>:</strong> rulings <code data-no-check>861301887f8a</code> / <code data-no-check>4058cb7c110f</code> test only <code>Lightning Bolt</code>; add a relative-target spell ("target creature you control" / "target opponent") plus noncreature permanent steal / creature spell rejection.</li>
-      <li><strong><code>eld.irencrag_feat</code> &amp; <code>chk.desperate_ritual</code>:</strong> add XMage <code>castOnStack</code> test (instant in response to Feat) and a test splicing <code>Desperate Ritual</code> onto <code>Lava Spike</code>.</li>
-    </ul>
-  </div>
-  <div data-choice="f7" data-label="Close stale needs row and inaccurate Oracle ruling / XMage witnesses">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f8">
-  <div class="lf-decision-head">
     <span class="lf-decision-title">Unify one_of and group_limit/group_plays at 0.5.0</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> Separate outcome (<code>0.5.0</code> minor cut — keeping <code>one_of: bool</code> is required on <code>0.4.x</code> to avoid wire/API/token drift). Low cost when batched with other <code>0.5.0</code> removals.</p>
+    <p><strong>Scope:</strong> Separate outcome (<code>0.5.0</code> minor cut — required on <code>0.4.x</code> to avoid wire/API/token drift).</p>
   </div>
-  <div data-choice="f8" data-label="Unify one_of and group_limit/group_plays at 0.5.0">
+  <div data-choice="f4" data-label="Unify one_of and group_limit/group_plays at 0.5.0">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1806,7 +1534,7 @@ button.lf-mark-number {
 
 </section>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"eb7a0a"},"steer":{"kind":"work","work_id":"eb7a0ada-c06f-882c-8c4c-fa116c667700"},"operations":[],"images":[],"base":"0d8c527575f576f91958c8e331c67cca1b2f2a43","head":"635ca8221","path":".lf/scratch/concept-review.html","build_id":"66b9a546deafb8d7","controls":[{"kind":"choice","id":"f1","label":"March of Reckless Joy is an Instant exiling top X (not Sorcery, X+1)","reference":"`.lf/scratch/concept-review.html` § March of Reckless Joy is an Instant exiling top X (not Sorcery, X+1): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Angel Warrior Token has Flying only (no Vigilance) + 4 Oracle text mismatches","reference":"`.lf/scratch/concept-review.html` § Angel Warrior Token has Flying only (no Vigilance) + 4 Oracle text mismatches: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Disrupting Shoal offer/prompt text and cast-prohibition split","reference":"`.lf/scratch/concept-review.html` § Disrupting Shoal offer/prompt text and cast-prohibition split: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"CantCastMoreThanAdditional fails text_observation gate and hardcodes frame.actor","reference":"`.lf/scratch/concept-review.html` § CantCastMoreThanAdditional fails text_observation gate and hardcodes frame.actor: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"LayerValueEnv dropped could_produce guard while DerivedStatus calls layer_board()","reference":"`.lf/scratch/concept-review.html` § LayerValueEnv dropped could_produce guard while DerivedStatus calls layer_board(): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"Record 0.4.x public API snapshot and unify CastPermissions.group_plays pruning","reference":"`.lf/scratch/concept-review.html` § Record 0.4.x public API snapshot and unify CastPermissions.group_plays pruning: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f7","label":"Close stale needs row and inaccurate Oracle ruling / XMage witnesses","reference":"`.lf/scratch/concept-review.html` § Close stale needs row and inaccurate Oracle ruling / XMage witnesses: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f8","label":"Unify one_of and group_limit/group_plays at 0.5.0","reference":"`.lf/scratch/concept-review.html` § Unify one_of and group_limit/group_plays at 0.5.0: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":82,"min_revision":82}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"eb7a0a"},"steer":{"kind":"work","work_id":"eb7a0ada-c06f-882c-8c4c-fa116c667700"},"operations":[],"images":[],"base":"0d8c527575f576f91958c8e331c67cca1b2f2a43","head":"9bc2451e2","path":".lf/scratch/concept-review.html","build_id":"6bc5074af3a49c1a","controls":[{"kind":"choice","id":"f1","label":"Format managym/cards/data/neo.json so catalog passes 69/69","reference":"`.lf/scratch/concept-review.html` § Format managym/cards/data/neo.json so catalog passes 69/69: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Lazily allocate CastPermissions::new_group in Effect::GrantPlay","reference":"`.lf/scratch/concept-review.html` § Lazily allocate CastPermissions::new_group in Effect::GrantPlay: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Revert unrelated Sol Ring -> Bonesplitter edits in csp.rs and close tsp.jsonl shared suspend-target rows","reference":"`.lf/scratch/concept-review.html` § Revert unrelated Sol Ring -> Bonesplitter edits in csp.rs and close tsp.jsonl shared suspend-target rows: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Unify one_of and group_limit/group_plays at 0.5.0","reference":"`.lf/scratch/concept-review.html` § Unify one_of and group_limit/group_plays at 0.5.0: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":83,"min_revision":82}}</script>
 <script>
 (function () {
   "use strict";

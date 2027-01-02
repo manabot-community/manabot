@@ -1,14 +1,73 @@
-<h1>Concept &amp; Card Review — MTGO Modern 3 (<code>eb7a0a</code>)</h1>
+<h1>Concept &amp; Card Review — MTGO Modern 3 (<code>eb7a0a</code>, Pass 2)</h1>
 
 <p>
-  <strong>Area &amp; setup:</strong> MTGO Modern 3 card batch (22 Modern full-75 cards across 16 sets plus 6 engine/rules primitives spanning <code>managym-state</code>, <code>managym-engine</code>, <code>managym-cards</code>, <code>manabot</code> text/policy consumers, and Academy UI), developed and verified locally on <code>mini-heart</code> (16 GiB RAM, shared native build locks) ahead of CI cross-consumer gates.
+  <strong>Area &amp; setup:</strong> MTGO Modern 3 card batch (22 Modern full-75 cards across 16 sets plus 6 engine/rules primitives spanning <code>managym-state</code>, <code>managym-engine</code>, <code>managym-cards</code>, <code>manabot</code> text/policy consumers, and Academy UI), verified locally on <code>mini-heart</code> (16 GiB RAM, shared native build locks) ahead of CI cross-consumer gates.
 </p>
 
 <section>
-  <h2>Verdict: Iterate (8 review targets)</h2>
+  <h2>Verdict: Iterate (2 narrow blockers)</h2>
   <p>
-    Running the skipped card-batch handoff gates (<code>conformance_tests</code>, <code>test_check_scryfall.py</code>, <code>test_text_observation.py</code>, and <code>public_api.py check</code>) and auditing each new mechanism and Oracle ruling witness surfaced two live gameplay bugs in authored cards (<code>neo.march_of_reckless_joy</code> as Sorcery + top <code>X+1</code> instead of Instant + top <code>X</code>; <code>token.angel_warrior_4_4_w_flying</code> granting Vigilance), a broken offer/prompt contract and cast-prohibition split on <code>bok.disrupting_shoal</code>, a latent <code>compute_board</code> recursion guard removal on <code>could_produce</code>, a per-recipient binding gap + failing text-observation test on <code>CantCastMoreThanAdditional</code>, an unrecorded <code>0.4.x</code> public API snapshot addition, and several inaccurate or stale Oracle ruling witnesses.
+    Commits <code>259a6b962..9bc2451e2</code> closed all 6 core rules/API/witness targets from pass 1: <code>conformance_tests</code> (6/6), <code>rules_tests</code> (<code>oracle_rulings</code> 1/1, <code>mechanic_rulings</code> 2/2, <code>cr_citations</code> 3/3), <code>printings::</code> (4/4), <code>observability</code> (124/124), <code>managym-engine --lib</code> (314/314), <code>coverage.py --batch</code> (22/22 ready, 0 problems), <code>rulings_census.py</code> (0 missing/stale), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>, <code>ruff check</code>, and Python <code>pytest</code> (461/461 across Scryfall, coverage, text observation, policy input, admission, pinned pilot, observation, public API, game state edits, and Academy drift gates) all pass. Two narrow blockers remain before advancing:
   </p>
+  <ol>
+    <li><code>managym-cards --test catalog</code> fails <code>data_format::data_files_are_canonical</code> on <code>managym/cards/data/neo.json</code> (unformatted after shortening <code>LibraryTop</code> to <code>"X"</code>).</li>
+    <li><code>Effect::GrantPlay</code> (<code>managym/src/flow/resolution.rs:6126</code>) allocates <code>CastPermissions::new_group(plays)</code> eagerly before checking whether any objects are granted, permanently leaking an orphaned <code>(group, 2)</code> entry into <code>cast_permissions.group_plays</code> (and mutating <code>TrackedState</code>) whenever <code>March of Reckless Joy</code> resolves with <code>X = 0</code> or an empty library.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Pass 1 Review Targets Status</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Target</th>
+        <th>Status</th>
+        <th>Pass 2 Evidence</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. <code>neo.march_of_reckless_joy</code> (<code>Instant</code> + top <code>X</code>)</td>
+        <td><strong>Unmet (format gate)</strong></td>
+        <td>Rules fix and tests landed (<code>conformance_tests</code> 6/6, <code>test_check_scryfall.py</code> pass), but <code>catalog::data_format::data_files_are_canonical</code> fails on <code>["neo.json"]</code>.</td>
+      </tr>
+      <tr>
+        <td>2. <code>token.angel_warrior_4_4_w_flying</code> + 4 Oracle text mismatches</td>
+        <td><strong>Met</strong></td>
+        <td><code>conformance_tests</code> 6/6 ok; <code>znr.rs</code> asserts <code>!Vigilance</code>.</td>
+      </tr>
+      <tr>
+        <td>3. Disrupting Shoal offer labels + cast-prohibition split</td>
+        <td><strong>Met</strong></td>
+        <td><code>action.rs:794,1242</code> and <code>decision_context.rs:825</code> handle <code>exile_from_hand_mana_value_x()</code>; <code>play.rs:4221</code> routes through <code>legal_x_values</code>; both witnesses in <code>bok.rs</code> added.</td>
+      </tr>
+      <tr>
+        <td>4. <code>CantCastMoreThanAdditional</code> text gate + per-recipient binding + static rejection</td>
+        <td><strong>Met</strong></td>
+        <td><code>test_text_observation.py</code> passes; <code>resolution.rs:4203</code> binds per <code>Affected::Player</code>; <code>authoring/rows.rs:272</code> rejects it in <code>StaticAbility::PlayerHas</code>.</td>
+      </tr>
+      <tr>
+        <td>5. <code>LayerValueEnv</code> guard against <code>Symbol::CouldProduce</code> re-entry</td>
+        <td><strong>Met</strong></td>
+        <td>Exhaustive <code>CardPredicate::reads_could_produce()</code> in <code>predicate.rs:917</code> guards <code>layers.rs:2701</code>; two <code>Reflecting Pool</code> + <code>Break the Ice</code> witnesses added in <code>mh2.rs</code>.</td>
+      </tr>
+      <tr>
+        <td>6. Public API snapshot + centralized <code>retain_grants</code> + <code>rows.rs</code> validation</td>
+        <td><strong>Unmet (empty-grant leak)</strong></td>
+        <td><code>public_api.py check</code> and <code>test_public_api_contract.py</code> pass; <code>retain_grants</code> and <code>rows.rs</code> checks landed; however <code>Effect::GrantPlay</code> eagerly calls <code>new_group(plays)</code> before checking for any granted object, leaking <code>group_plays</code> on <code>X = 0</code>.</td>
+      </tr>
+      <tr>
+        <td>7. Oracle ruling &amp; XMage witnesses</td>
+        <td><strong>Met</strong></td>
+        <td><code>mh2.inevitable_betrayal</code> ruling <code data-no-check>97e2df5967d7</code> marked <code>tested</code>; witnesses added for <code>bok</code> (X-in-hand, stack MV 3, <code>Fire // Ice</code>), <code>avr</code> (indefinite control, blink fizzle vs sweep), <code>csp</code> (relative target, noncreature steal, creature reject), <code>eld</code> (<code>castOnStack</code>), and <code>chk</code> (splice onto <code>Lava Spike</code>).</td>
+      </tr>
+      <tr>
+        <td>8. Card-batch handoff checks</td>
+        <td><strong>Unmet (<code>catalog</code>)</strong></td>
+        <td>All checks pass (461 Python pytest, <code>conformance_tests</code>, <code>rules_tests</code>, <code>printings::</code>, <code>observability</code>, 314 <code>managym-engine --lib</code>, coverage/rulings/judge_qa/public_api/fmt/ruff) except <code>catalog</code> on <code>neo.json</code>.</td>
+      </tr>
+    </tbody>
+  </table>
 </section>
 
 <section>
@@ -25,45 +84,39 @@
     <tbody>
       <tr>
         <td>CR 106.7 — mana a permanent could produce</td>
-        <td><code>Symbol::CouldProduce(Color)</code> on <code>CardPredicate</code>; deleted <code>EachSelector.could_produce</code></td>
-        <td>Mostly aligned</td>
-        <td><code>LayerValueEnv</code> (<code>layers.rs:2700</code>) dropped the <code>could_produce.is_none()</code> guard while <code>DerivedStatus::could_produce</code> calls <code>game.layer_board()</code> for indirect sources (Reflecting Pool), risking re-entrant <code>compute_board()</code> if a static ability queries <code>could_produce</code>.</td>
+        <td><code>Symbol::CouldProduce(Color)</code> on <code>CardPredicate</code></td>
+        <td>Aligned</td>
+        <td><code>LayerValueEnv</code> guards <code>reads_could_produce()</code>; indirect sources (<code>Reflecting Pool</code>) resolve on completed board without re-entry.</td>
       </tr>
       <tr>
-        <td>CR 118.9 / 108.4a / 115.7 — pitch 2 blue cards &amp; steal/retarget spell</td>
+        <td>CR 118.9 / 108.4a / 115.7 — pitch 2 blue cards &amp; steal/retarget</td>
         <td><code>PaymentCost::All</code> + <code>AlternativeCost::exile_from_hand_count()</code> + <code>GainControl</code> / <code>ChangeTarget</code></td>
-        <td>Aligned in engine; witnesses thin</td>
-        <td><code>csp.rs</code> tests only <code>Lightning Bolt</code> ("any target") for rulings <code data-no-check>861301887f8a</code> and <code data-no-check>4058cb7c110f</code>; no witness checks relative target restrictions ("target creature you control" / "target opponent") flipping perspective or leaving an illegal target unchanged.</td>
+        <td>Aligned</td>
+        <td>None (note: <code>csp.rs</code> also replaced <code>Sol Ring</code> with <code>Bonesplitter</code> in 3 unrelated tests — harmless noise noted as deferred polish).</td>
       </tr>
       <tr>
         <td>CR 107.3c / 202.3e / 601.2b — exile card with MV X from hand</td>
         <td><code>PaymentCost::ExileFromHandManaValueX</code> + <code>play.rs</code> non-monotone X</td>
-        <td><strong>Mismatch (2 splits)</strong></td>
-        <td>(1) <code>AlternativeCost::exile_from_hand()</code> ignores <code>ExileFromHandManaValueX</code>, so <code>action.rs</code> and <code>decision_context.rs</code> display <code>"Pay {0} instead of the mana cost"</code>. (2) <code>payable_alternative_branches</code> probes <code>cast_tail_cost_from</code> without checking <code>cast_prohibitions</code>, creating a dead-end <code>AnnounceX</code> menu if all pitchable hand MVs are prohibited while <code>X=0</code> is not.</td>
+        <td>Aligned</td>
+        <td>Offer/prompt labels and cast-prohibition probes now share one authority.</td>
       </tr>
       <tr>
         <td>CR 601.3 / 611.2a — cast only N more spells this turn</td>
-        <td><code>Modification::CantCastMoreThanAdditional</code> lowered to <code>CantCastMoreThan</code></td>
-        <td><strong>Mismatch (consumer + caller)</strong></td>
-        <td><code>MODIFICATION_NAMES</code> added <code>"CantCastMoreThanAdditional"</code> without adding it to <code>NATIVELY_DESCRIBED</code> in <code>test_text_observation.py</code> (fails pytest). <code>bind_modification</code> reads <code>this_turn[frame.actor.0]</code> rather than each affected player's cast count, and <code>authoring/rows.rs</code> does not reject it inside <code>StaticAbility</code>.</td>
+        <td><code>Modification::CantCastMoreThanAdditional</code> lowered per affected player</td>
+        <td>Aligned</td>
+        <td>Lowered per <code>Affected::Player</code> at resolution; rejected inside <code>StaticAbility::PlayerHas</code>; phrased natively.</td>
       </tr>
       <tr>
         <td>CR 701.20a / 608.2c — cards revealed this way across zone moves</td>
         <td><code>FrameResults.cards_revealed</code> + <code>EffectValue::CardsRevealedThisWay</code></td>
         <td>Aligned</td>
-        <td>Distinct from <code>this_way</code> (which holds live <code>ObjectId</code>s and is not inherited by <code>select_scope</code>), hashed in <code>hash/frame.rs</code>, and projected in <code>effect_execution.rs</code>.</td>
+        <td>Hashed in <code>hash/frame.rs</code>, projected in <code>effect_execution.rs</code>, inherited across <code>select_scope</code>.</td>
       </tr>
       <tr>
         <td>CR 305.1 / 601.2a — shared multi-play grant group</td>
         <td><code>PlayTerms.group_limit</code> + <code>CastPermissions.group_plays</code> + <code>CastPermission.group_plays</code></td>
-        <td><strong>Mismatch (card + contract + pruning)</strong></td>
-        <td><code>neo.march_of_reckless_joy</code> was authored as <code>Sorcery</code> exiling top <code>X+1</code> instead of <code>Instant</code> exiling top <code>X</code>. <code>tests/public_api.json</code> was not updated for <code>CastPermission.group_plays</code>. <code>group_plays</code> is pruned only in <code>expire_turn_cast_grants</code>, not the other 3 grant-pruning methods.</td>
-      </tr>
-      <tr>
-        <td>Scryfall &amp; Oracle conformance across 22 cards + 1 token</td>
-        <td><code>managym/cards/data/*.json</code> + <code>oracle_rulings/*.jsonl</code></td>
-        <td><strong>Mismatch</strong></td>
-        <td><code>token.angel_warrior_4_4_w_flying</code> has extra keyword <code>Vigilance</code>; 4 cards fail Oracle text-box conformance; <code>mh2.inevitable_betrayal</code> leaves ruling <code data-no-check>97e2df5967d7</code> as <code>needs: ["targeted-suspend-card"]</code>; <code>bok.disrupting_shoal</code> and <code>avr.cloudshift</code> ruling rows point at tests that do not exercise the stated ruling.</td>
+        <td><strong>Mismatch (lifecycle leak)</strong></td>
+        <td><code>Effect::GrantPlay</code> calls <code>new_group(plays)</code> before checking whether any object is actually granted, leaving an orphaned <code>group_plays</code> entry whenever 0 cards are granted (e.g. <code>March of Reckless Joy</code> with <code>X = 0</code>); <code>expire_turn_cast_grants</code> early-returns when <code>grants</code> has nothing to drop, so the orphan survives forever.</td>
       </tr>
     </tbody>
   </table>
@@ -84,87 +137,66 @@
       <tr>
         <td><code>EachSelector.could_produce</code></td>
         <td><code>managym/state/src/ability.rs</code></td>
-        <td><strong>Deleted (good)</strong></td>
-        <td>Replaced by <code>Symbol::CouldProduce(Color)</code> on <code>CardPredicate</code> so <code>Break the Ice</code> and <code>Obsidian Charmaw</code> share one CR 106.7 predicate field.</td>
+        <td>Deleted</td>
+        <td>Unified into <code>Symbol::CouldProduce(Color)</code> on <code>CardPredicate</code>.</td>
       </tr>
       <tr>
         <td><code>Symbol::CouldProduce(Color)</code></td>
         <td><code>managym/state/src/predicate.rs</code></td>
         <td>Keep</td>
-        <td>Single CR 106.7 predicate node composable inside <code>any_of</code> and targeting specs.</td>
+        <td>Single CR 106.7 predicate node with exhaustive <code>reads_could_produce()</code> guard.</td>
       </tr>
       <tr>
         <td><code>PaymentCost::ExileFromHandManaValueX</code></td>
         <td><code>managym/state/src/ability.rs</code></td>
-        <td>Keep (fix callers)</td>
-        <td>Exact sibling of <code>SacrificeManaValueX</code> for CR 107.3c; must integrate with <code>AlternativeCost::exile_from_hand*</code> and <code>legal_x_values</code>.</td>
+        <td>Keep</td>
+        <td>CR 107.3c sibling of <code>SacrificeManaValueX</code>.</td>
       </tr>
       <tr>
         <td><code>Modification::CantCastMoreThanAdditional</code></td>
         <td><code>managym/state/src/effect.rs</code></td>
-        <td>Keep (fix binding + gate)</td>
-        <td>Printed-only lowering into runtime <code>CantCastMoreThan</code>, avoiding a <code>0.4.x</code> wire/token break on <code>CantCastMoreThan.each_turn: u8</code>.</td>
+        <td>Keep</td>
+        <td>Printed-only lowering into runtime <code>CantCastMoreThan</code>; preserves <code>0.4.x</code> wire/token contract.</td>
       </tr>
       <tr>
         <td><code>EffectValue::CardsRevealedThisWay</code> / <code>FrameResults.cards_revealed</code></td>
         <td><code>ability.rs</code> / <code>decision.rs</code></td>
         <td>Keep</td>
-        <td>Survives subsequent zone moves inside <code>RevealUntil</code>'s <code>select_scope</code>, parallel to <code>cards_drawn</code> / <code>life_lost</code>.</td>
+        <td>Survives zone moves inside <code>RevealUntil</code>'s <code>select_scope</code>.</td>
       </tr>
       <tr>
-        <td><code>PlayTerms.group_limit</code> / <code>CastPermission.group_plays</code></td>
-        <td><code>permission.rs</code> / <code>observation.rs</code></td>
+        <td><code>PlayTerms.group_limit</code> / <code>CastPermissions.group_plays</code> / <code>CastPermission.group_plays</code></td>
+        <td><code>permission.rs</code> / <code>cast_permission.rs</code> / <code>observation.rs</code></td>
         <td>Keep for <code>0.4.x</code>; unify with <code>one_of</code> in <code>0.5.0</code></td>
-        <td>Preserves <code>0.4.x</code> public/JSON/token contract for <code>one_of: bool</code> while projecting remaining plays when &gt; 1.</td>
+        <td>Preserves <code>0.4.x</code> contract for <code>one_of: bool</code>; allocate lazily in <code>Effect::GrantPlay</code> so empty selections never create orphan groups.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Biggest Mismatches &amp; Recommendations</h2>
-
-  <h3>1. March of Reckless Joy: Sorcery + top <code>X+1</code> vs. Instant + top <code>X</code></h3>
+  <h2>Biggest Mismatch &amp; Recommendation</h2>
   <p>
-    Both <code>test_check_scryfall.py</code> and <code>conformance_tests</code> catch that <code>neo.march_of_reckless_joy</code> was authored with the wrong card type and wrong exile count. The accompanying tests in <code>neo.rs</code> locked in the buggy <code>X + 1</code> count.
+    <code>CastPermissions::group_plays</code> is documented and maintained as "only live groups with more than one play left", enforced by <code>retain_grants</code> on every expiration path and included in <code>CastPermissions::is_empty()</code> and <code>CanonicalMatchState</code>. Yet <code>Effect::GrantPlay</code> calls <code>self.state.cast_permissions.new_group(plays)</code> before iterating <code>self.select(what, frame)</code> — both calling <code>TrackedState::deref_mut()</code> unnecessarily and pushing an orphaned <code>(group, 2)</code> entry when <code>X = 0</code> or the library is empty. Because <code>expire_turn_cast_grants</code> short-circuits when <code>spent_types.is_empty() &amp;&amp; grants.iter().all(keeps)</code>, that orphan is never pruned.
   </p>
   <lf-component name="before-after">
     <div slot="before">
-      <p>Current authored definition in <code>managym/cards/data/neo.json</code>:</p>
-      <lf-diff path="managym/cards/data/neo.json" lines="844-882">
-        <lf-note line="849">Scryfall has <code>"Instant"</code>, not <code>"Sorcery"</code> (fails <code>test_check_scryfall.py</code>).</lf-note>
-        <lf-note line="854">Oracle text says <code>"Exile the top X cards"</code>, not <code>X + 1</code> (fails <code>conformance_tests</code>).</lf-note>
+      <p>Eager group allocation in <code>managym/src/flow/resolution.rs</code>:</p>
+      <lf-diff path="managym/src/flow/resolution.rs" lines="6120-6160">
+        <lf-note line="6128">Allocates and pushes <code>(group, 2)</code> even when <code>self.select(what, frame)</code> is empty (e.g. <code>March of Reckless Joy</code> at <code>X = 0</code>) and bypasses <code>cast_permissions_mut()</code>.</lf-note>
       </lf-diff>
     </div>
     <div slot="after">
-      <p>Required fix:</p>
-      <ul>
-        <li>Set <code>"types": ["Instant"]</code>.</li>
-        <li>Set <code>"what": {"LibraryTop": "X"}</code>.</li>
-        <li>Match exact Scryfall Oracle text: <code>"Exile the top X cards of your library. You may play up to two of those cards until the end of your next turn."</code></li>
-        <li>Update <code>neo.rs</code> tests to assert <code>X</code> cards exiled (including instant timing and <code>X = 0</code>).</li>
-      </ul>
-    </div>
-  </lf-component>
-
-  <h3>2. Disrupting Shoal: <code>ExileFromHandManaValueX</code> splits offer labels and prohibition checks</h3>
-  <p>
-    <code>AlternativeCost::exile_from_hand()</code> only inspects <code>PaymentCost::ExileFromHand</code>, leaving <code>ExileFromHandManaValueX</code> to fall through to the generic mana-cost branch (<code>"Pay {0} instead of the mana cost"</code>). Meanwhile, <code>payable_alternative_branches</code> probes <code>cast_tail_cost_from</code> directly instead of <code>legal_x_values</code>, so a mana-value cast prohibition can be bypassed during priority offer checks and dead-end inside <code>AnnounceX</code>.
-  </p>
-  <lf-component name="before-after">
-    <div slot="before">
-      <lf-diff path="managym/state/src/card.rs" lines="5595-5632">
-        <lf-note line="5627">Only counts <code>ExileFromHand(_)</code>; <code>exile_from_hand()</code> above likewise ignores <code>ExileFromHandManaValueX</code>.</lf-note>
-      </lf-diff>
-      <lf-diff path="managym/src/flow/play.rs" lines="4216-4235">
-        <lf-note line="4228">Bypasses <code>cast_prohibitions</code> / <code>legal_x_values</code> when probing candidate X values.</lf-note>
-      </lf-diff>
-    </div>
-    <div slot="after">
-      <ul>
-        <li>Handle <code>cost.exile_from_hand_mana_value_x()</code> in <code>action.rs:794</code>, <code>action.rs:1242</code>, and <code>decision_context.rs:825</code> (e.g. <code>"Exile a card with mana value X from your hand instead of paying the mana cost"</code> and <code>"Pay the mana cost"</code> on Decline).</li>
-        <li>Route the <code>ExileFromHandManaValueX</code> check in <code>payable_alternative_branches</code> through <code>legal_x_values</code> so priority offers and <code>AnnounceX</code> share one authority, and cap <code>XAnnouncements::Scan</code> at the maximum pitchable hand MV.</li>
-      </ul>
+      <p>Allocate the group lazily on the first eligible object granted:</p>
+      <pre><code>let mut group = None;
+for object in self.select(what, frame) {
+    // ... existing card/zone guards ...
+    let group = terms.plays_per_group().map(|plays| {
+        *group.get_or_insert_with(|| self.state.cast_permissions_mut().new_group(plays))
+    });
+    // ... build grant and call self.state.cast_permissions_mut().grant(grant) ...
+}</code></pre>
+      <p>Assert <code>assert!(s.game().state.cast_permissions.is_empty());</code> after the <code>X = 0</code> cast in <code>neo.rs::march_of_reckless_joy_exiles_exactly_x_cards_at_instant_speed</code>.</p>
     </div>
   </lf-component>
 </section>
@@ -172,64 +204,24 @@
 <section>
   <h2>Findings</h2>
 
-  <lf-component name="decision" id="f1" title="March of Reckless Joy is an Instant exiling top X (not Sorcery, X+1)" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (blocks <code>test_check_scryfall.py</code> and <code>conformance_tests</code>).</p>
-    <p>Update <code>managym/cards/data/neo.json</code> and <code>managym/cards/tests/cards/neo.rs</code>.</p>
-  </lf-component>
-
-  <lf-component name="decision" id="f2" title="Angel Warrior Token has Flying only (no Vigilance) + 4 Oracle text mismatches" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (blocks <code>conformance_tests</code> — 8 failures total).</p>
-    <lf-diff path="managym/cards/data/tokens.json" lines="106-117">
-      <lf-note line="115">Scryfall <code>tznr #1</code> has <code>"keywords": ["Flying"]</code> only.</lf-note>
+  <lf-component name="decision" id="f1" title="Format managym/cards/data/neo.json so catalog passes 69/69" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (CI blocker: <code>catalog::data_format::data_files_are_canonical</code> fails on <code>["neo.json"]</code>).</p>
+    <lf-diff path="managym/cards/data/neo.json" lines="845-866">
+      <lf-note line="852">Shortening <code>what</code> to <code>{"LibraryTop": "X"}</code> makes this object eligible for canonical single-line formatting.</lf-note>
     </lf-diff>
-    <p>Also align <code>text_box</code> on <code>znr.emerias_call</code>, <code>znr.cleansing_wildfire</code>, <code>thb.cling_to_dust</code>, <code>mh3.kozileks_command</code>, and <code>mh3.legion_leadership</code> with Scryfall Oracle text.</p>
+    <p>Run <code>MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog</code> under the native build locks and verify <code>catalog</code> passes 69/69.</p>
   </lf-component>
 
-  <lf-component name="decision" id="f3" title="Disrupting Shoal offer/prompt text and cast-prohibition split" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (user-visible offer contract + dead-end offer bug).</p>
-    <lf-diff path="managym/src/flow/action.rs" lines="788-822">
-      <lf-note line="794">Disrupting Shoal misses <code>exile_from_hand().is_some()</code> and falls through to <code>Pay {0} instead of the mana cost</code>.</lf-note>
-    </lf-diff>
+  <lf-component name="decision" id="f2" title="Lazily allocate CastPermissions::new_group in Effect::GrantPlay" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (prevents permanent <code>group_plays</code> state/digest leak on <code>March of Reckless Joy</code> <code>X = 0</code> and avoids eager <code>TrackedState::deref_mut()</code>).</p>
+    <p>Update <code>managym/src/flow/resolution.rs:6126</code>, assert <code>cast_permissions.is_empty()</code> after the <code>X = 0</code> cast in <code>neo.rs</code>, rebuild the extension, and re-run <code>cargo fmt --all -- --check</code> and <code>n_r</code>.</p>
   </lf-component>
 
-  <lf-component name="decision" id="f4" title="CantCastMoreThanAdditional fails text_observation gate and hardcodes frame.actor" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (blocks <code>test_text_observation.py</code> + second-caller correctness).</p>
-    <lf-diff path="managym/src/flow/resolution.rs" lines="3838-3855">
-      <lf-note line="3843">Reads <code>frame.actor.0</code> instead of each affected <code>Affected::Player(player)</code>.</lf-note>
-    </lf-diff>
-    <p>Add <code>CantCastMoreThanAdditional</code> to <code>NATIVELY_DESCRIBED</code> in <code>tests/semantic/test_text_observation.py</code>, bind per affected player in <code>Effect::ApplyContinuous</code>, and reject it inside <code>StaticAbility</code> in <code>authoring/rows.rs</code>.</p>
+  <lf-component name="decision" id="f3" title="Revert unrelated Sol Ring -> Bonesplitter edits in csp.rs and close tsp.jsonl shared suspend-target rows" recommendation="Defer">
+    <p><strong>Scope:</strong> Optional polish (not blocking). Three unrelated tests in <code>managym/cards/tests/cards/csp.rs</code> (lines 40, 127, 152) changed <code>Sol Ring</code> to <code>Bonesplitter</code>; <code>tsp.living_end</code> and <code>tsp.greater_gargadon</code> in <code>tsp.jsonl</code> still list <code>needs: ["targeted-suspend-card"]</code> for hash <code data-no-check>97e2df5967d7</code>.</p>
   </lf-component>
 
-  <lf-component name="decision" id="f5" title="LayerValueEnv dropped could_produce guard while DerivedStatus calls layer_board()" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (prevents re-entrant <code>compute_board</code> recursion with indirect mana sources).</p>
-    <lf-diff path="managym/src/flow/layers.rs" lines="5431-5448">
-      <lf-note line="5444">Calling <code>game.layer_board()</code> while <code>compute_board</code> is still running recurses infinitely.</lf-note>
-    </lf-diff>
-    <p>Restore a predicate guard in <code>LayerValueEnv</code> (<code>layers.rs:2700</code>) for <code>Symbol::CouldProduce</code> and add a <code>Reflecting Pool</code> + <code>Break the Ice</code> test.</p>
-  </lf-component>
-
-  <lf-component name="decision" id="f6" title="Record 0.4.x public API snapshot and unify CastPermissions.group_plays pruning" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (blocks <code>public_api.py check</code> and <code>test_public_api_contract.py</code>).</p>
-    <lf-diff path="managym/src/flow/cast_permission.rs" lines="698-707">
-      <lf-note line="703">Other grant-pruning sites (<code>prune_lost_control_play_grants</code>, <code>expire_end_step_cast_grants</code>, <code>expire_next_turn_cast_grants</code>) do not prune <code>group_plays</code>.</lf-note>
-    </lf-diff>
-    <p>Run <code>uv run python scripts/public_api.py record</code>, centralize <code>group_plays</code> pruning via <code>CastPermissions::retain_grants</code>, and reject <code>group_limit: Some(0)</code> or <code>one_of: true</code> + <code>group_limit: Some(_)</code> in <code>authoring/rows.rs</code>.</p>
-  </lf-component>
-
-  <lf-component name="decision" id="f7" title="Close stale needs row and inaccurate Oracle ruling / XMage witnesses" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (ruling fidelity and external-engine parity).</p>
-    <lf-diff path="managym/tests/fixtures/oracle_rulings/mh2.jsonl" lines="164-184">
-      <lf-note line="174"><code>mh2.inevitable_betrayal</code> is itself a targeted suspend card — should be <code>tested</code>, not <code>needs: ["targeted-suspend-card"]</code>.</lf-note>
-    </lf-diff>
-    <ul>
-      <li><strong><code>bok.disrupting_shoal</code>:</strong> ruling <code data-no-check>f471aa625b44</code> ({X} in hand card's cost = 0) currently points to a test with only <code>Counterspell</code> and <code>Opt</code>; ruling <code data-no-check>69f4791f0515</code> checks <code>stack.x</code> but not stack MV (e.g. <code>Spell Snare</code>); also add XMage scenarios for mana payment <code>{X}{U}{U}</code> and split card pitch (<code>Fire // Ice</code>).</li>
-      <li><strong><code>avr.cloudshift</code>:</strong> ruling <code data-no-check>1ba5661908d9</code> never passes the turn after <code>Act of Treason</code> to prove indefinite control; ruling <code data-no-check>272bb829edb2</code> never casts a targeting or untargeted spell at the blinked creature.</li>
-      <li><strong><code>csp.commandeer</code>:</strong> rulings <code data-no-check>861301887f8a</code> / <code data-no-check>4058cb7c110f</code> test only <code>Lightning Bolt</code>; add a relative-target spell ("target creature you control" / "target opponent") plus noncreature permanent steal / creature spell rejection.</li>
-      <li><strong><code>eld.irencrag_feat</code> &amp; <code>chk.desperate_ritual</code>:</strong> add XMage <code>castOnStack</code> test (instant in response to Feat) and a test splicing <code>Desperate Ritual</code> onto <code>Lava Spike</code>.</li>
-    </ul>
-  </lf-component>
-
-  <lf-component name="decision" id="f8" title="Unify one_of and group_limit/group_plays at 0.5.0" recommendation="File Task">
-    <p><strong>Scope:</strong> Separate outcome (<code>0.5.0</code> minor cut — keeping <code>one_of: bool</code> is required on <code>0.4.x</code> to avoid wire/API/token drift). Low cost when batched with other <code>0.5.0</code> removals.</p>
+  <lf-component name="decision" id="f4" title="Unify one_of and group_limit/group_plays at 0.5.0" recommendation="File Task">
+    <p><strong>Scope:</strong> Separate outcome (<code>0.5.0</code> minor cut — required on <code>0.4.x</code> to avoid wire/API/token drift).</p>
   </lf-component>
 </section>
