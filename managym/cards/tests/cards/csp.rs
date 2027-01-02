@@ -447,7 +447,7 @@ fn mishras_bauble_ignores_an_additional_upkeep_of_the_same_turn() {
 mod commandeer {
     use crate::support::{
         game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
-        inspect::{now, offered_targets, top_spell, zone_of},
+        inspect::{now, offered_targets, stack_spell_card, top_spell, zone_of},
         play::{cast, cast_card, castable, choose, select_card, settle, target_opponent},
     };
     use managym::agent::action::Action;
@@ -593,5 +593,47 @@ mod commandeer {
         s.pass_priority();
         settle(&mut s);
         assert_eq!(zone_of(&s, dance), Some(ZoneType::Hand));
+    }
+
+    /// Judge Test 4302 q1: Commandeer takes Mana Drain and retargets it at
+    /// Commandeer itself. Commandeer has left the stack, so Mana Drain's only
+    /// target is illegal and it does not resolve (CR 608.2b): no delayed mana.
+    #[test]
+    fn commandeer_retargeting_mana_drain_at_itself_fizzles_it() {
+        use managym::flow::turn::PhaseKind;
+        let mut s = five_color_setup(&["Commandeer", "Counterspell", "Gray Ogre", "Mana Drain"]);
+        s.set_player_mana_pool(0, "2R");
+        let ogre = cast(&mut s, "Gray Ogre");
+        let ogre = now(&s, ogre);
+        force_new_card_in_hand(&mut s, 1, "Mana Drain");
+        s.set_player_mana_pool(1, "UU");
+        s.pass_priority();
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::CastSpell {
+                    player: PlayerId(1),
+                    ..
+                }
+            )
+        });
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        let drain = stack_spell_card(&s, "Mana Drain");
+        commandeer_top_spell(&mut s, drain);
+        s.pass_priority();
+        s.pass_priority();
+        // Commandeer resolved; the new controller of Mana Drain may retarget.
+        let offered = offered_targets(&s);
+        let commandeer = offered
+            .iter()
+            .copied()
+            .find(|t| matches!(t, Target::StackSpell(_)))
+            .expect("a stack spell is offered as Mana Drain's new target");
+        assert!(s.choose_target(commandeer));
+        settle(&mut s);
+        s.advance_to_phase(PhaseKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     }
 }
