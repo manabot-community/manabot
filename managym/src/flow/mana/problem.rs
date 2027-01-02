@@ -580,16 +580,16 @@ impl<'a> PaymentProblem<'a> {
         let model = self.model;
         let cost = Obligation::mana_only(self.obligations)
             .filter(|_| !waterbends && model.coupled.is_none());
-        if let (Some(cost), Some(mut saved)) = (cost, previous) {
-            if saved.matches(player, cost, model, self.pool) {
-                if let Some(step) = saved.remaining.next() {
-                    let action = step.action(player);
-                    debug_assert_eq!(action, self.next_auto_step(player, false, None, &mut None)?);
-                    if let PaymentStep::Fixed(id) = step {
-                        *completion = saved.after_tap(model, id);
-                    }
-                    return Ok(action);
+        if let Some(mut saved) = previous
+            .filter(|saved| cost.is_some_and(|cost| saved.matches(player, cost, model, self.pool)))
+        {
+            if let Some(step) = saved.remaining.next() {
+                let action = step.action(player);
+                debug_assert_eq!(action, self.next_auto_step(player, false, None, &mut None)?);
+                if let PaymentStep::Fixed(id) = step {
+                    *completion = saved.after_tap(model, id);
                 }
+                return Ok(action);
             }
         }
         let path = self
@@ -628,13 +628,9 @@ impl<'a> PaymentProblem<'a> {
                 Some(PaymentStep::Activate(..))
             ) && model.sources.iter().all(|s| {
                 s.fixed.as_ref().is_none_or(|m| m.total() == 1)
-                    && s.abilities.iter().all(|a| {
-                        (a.life_delta != 0 || a.facts.life)
-                            && matcher::fixed_fee_tap(a)
-                            && a.cost.mana_value == 0
-                            && a.graveyard_exile == 0
-                            && a.outputs.iter().all(|output| output.total() == 1)
-                    })
+                    && s.abilities
+                        .iter()
+                        .all(|a| a.affects_life() && matcher::fixed_fee_unit_tap(a, 0))
             }) {
                 let tapped = *id;
                 let mut saved = Box::new(PaymentCompletion {

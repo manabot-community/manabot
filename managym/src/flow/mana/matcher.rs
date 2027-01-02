@@ -143,7 +143,7 @@ impl Units {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct TapSupply {
     free: Units,
-    life_delta: ManaTypeSet,
+    life_tap_colors: ManaTypeSet,
     graveyard: Units,
     convoke: ManaTypeSet,
     keyword: bool,
@@ -186,31 +186,27 @@ impl TapSupply {
         }
         let mut filters = false;
         for ability in abilities.clone() {
+            if ability.affects_life() {
+                if !include_life || !fixed_fee_unit_tap(ability, 0) {
+                    supply.incomplete = true;
+                    continue;
+                }
+                for (color, restriction, _) in ability.outputs.iter().flat_map(pooled_units) {
+                    if restriction.is_some() {
+                        supply.incomplete = true;
+                    } else {
+                        supply.life_tap_colors.insert(ManaTypeSet::bit(color));
+                    }
+                }
+                continue;
+            }
             if !fixed_fee_tap(ability) {
                 supply.incomplete = true;
                 continue;
             }
             let single_unit = ability.outputs.iter().all(|out| out.total() == 1);
             supply.incomplete |= !single_unit;
-            if ability.life_delta != 0 || ability.facts.life {
-                if include_life
-                    && single_unit
-                    && ability.cost.mana_value == 0
-                    && ability.graveyard_exile == 0
-                {
-                    for output in ability.outputs.iter() {
-                        for (color, restriction, _) in pooled_units(output) {
-                            if restriction.is_some() {
-                                supply.incomplete = true;
-                            } else {
-                                supply.life_delta.insert(ManaTypeSet::bit(color));
-                            }
-                        }
-                    }
-                } else {
-                    supply.incomplete = true;
-                }
-            } else if ability.graveyard_exile != 0 {
+            if ability.graveyard_exile != 0 {
                 if ability.graveyard_exile == 1 && ability.cost.mana_value == 0 && single_unit {
                     for output in ability.outputs.iter() {
                         supply.graveyard.include_colors(output);
@@ -230,7 +226,7 @@ impl TapSupply {
         }
         supply.free.normalize();
         supply.graveyard.normalize();
-        supply.incomplete |= filters && !supply.life_delta.is_empty();
+        supply.incomplete |= filters && !supply.life_tap_colors.is_empty();
         if filters && !supply.incomplete {
             // Taking the free alternative leaves the fee unspent and offers
             // the same unit from the same tap, without a later output stage.
@@ -253,7 +249,7 @@ impl TapSupply {
             Taps::Any => self.waterbend,
         }) || self.free.pays(pip)
             || (!uses_life
-                && !self.life_delta.intersection(pip.colors).is_empty()
+                && !self.life_tap_colors.intersection(pip.colors).is_empty()
                 && pip.purpose.allows_mana())
     }
 }
@@ -264,7 +260,7 @@ fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
 
 /// An independent tap whose other costs are fixed amounts of mana and graveyard cards.
 /// The caller must check life changes against the demand.
-pub(super) fn fixed_fee_tap(ability: &ManaActivation) -> bool {
+fn fixed_fee_tap(ability: &ManaActivation) -> bool {
     !ability.facts.chooses_graveyard() && ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
@@ -281,10 +277,10 @@ pub(super) fn fixed_fee_tap(ability: &ManaActivation) -> bool {
         && !ability.outputs.is_empty()
 }
 
-fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
+pub(super) fn fixed_fee_unit_tap(ability: &ManaActivation, exile: u32) -> bool {
     fixed_fee_tap(ability)
-        && ability.life_delta == 0
-        && !ability.facts.life
+        && ability.cost.mana_value == 0
+        && ability.graveyard_exile == exile
         && ability.outputs.iter().all(|output| output.total() == 1)
 }
 
@@ -296,10 +292,9 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
         && ability.cost.mana_value == 0
         && ability.source_departure.is_none()
         && ability.life_cost == 0
-        && ability.life_delta == 0
+        && !ability.affects_life()
         && !ability.facts.chooses_graveyard()
         && ability.graveyard_exile == 0
-        && !ability.facts.life
         && !ability.facts.unverified_suffix
         && ability.outputs.iter().all(|out| out.total() == 1))
     .then_some(cost)
@@ -539,7 +534,7 @@ impl SupplyIndex {
                 include_life,
                 payment_pool.as_deref_mut(),
             );
-            has_life_supply |= !supply.life_delta.is_empty();
+            has_life_supply |= !supply.life_tap_colors.is_empty();
             untapped.push((source.permanent, groups.add(supply)));
         }
         let classes = groups.into_classes();
@@ -591,8 +586,11 @@ impl SupplyIndex {
         self.classes[class].1 -= 1;
         if self.classes[class].1 == 0 {
             let (removed, _) = self.classes.remove(class);
-            if !removed.life_delta.is_empty() {
-                self.has_life_supply = self.classes.iter().any(|(s, _)| !s.life_delta.is_empty());
+            if !removed.life_tap_colors.is_empty() {
+                self.has_life_supply = self
+                    .classes
+                    .iter()
+                    .any(|(s, _)| !s.life_tap_colors.is_empty());
             }
             for (_, other) in &mut self.untapped {
                 if *other > class {
@@ -816,11 +814,7 @@ impl SupplyIndex {
                 let activation = source
                     .abilities
                     .iter()
-                    .filter(|ability| {
-                        fixed_fee_unit_tap(ability)
-                            && ability.cost.mana_value == 0
-                            && ability.graveyard_exile == exile
-                    })
+                    .filter(|ability| !ability.affects_life() && fixed_fee_unit_tap(ability, exile))
                     .find_map(|ability| {
                         ability
                             .outputs
@@ -861,7 +855,7 @@ impl SupplyIndex {
                 .iter()
                 .enumerate()
                 .any(|(class, (supply, count))| {
-                    (supply.incomplete || (uses_life && !supply.life_delta.is_empty()))
+                    (supply.incomplete || (uses_life && !supply.life_tap_colors.is_empty()))
                         && available(class, *count) != 0
                 })
     }

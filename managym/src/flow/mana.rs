@@ -1193,6 +1193,10 @@ impl ManaActivation {
         obligations
     }
 
+    fn affects_life(&self) -> bool {
+        self.life_delta != 0 || self.facts.life
+    }
+
     fn is_bare_tap(&self) -> bool {
         !self.facts.chooses_graveyard()
             && self.tap_source
@@ -7129,12 +7133,9 @@ impl Game {
         mut action: Action,
         completion: &mut Option<Box<PaymentCompletion>>,
     ) -> Result<(), AgentError> {
-        let Some(mut saved) = completion.take_if(|saved| self.plain_payment_prefix(saved)) else {
-            self.execute_action(&action)?;
-            self.skip_trivial_count += 1;
-            return Ok(());
-        };
-        while let Action::TapForMana { player, permanent } = action {
+        let mut prefix = completion.take_if(|saved| self.plain_payment_prefix(saved));
+        while let (Some(saved), &Action::TapForMana { player, permanent }) = (&mut prefix, &action)
+        {
             let mut next = None;
             self.execute_action_with(&action, |game, _| {
                 let before = game.state.revisions();
@@ -7164,7 +7165,9 @@ impl Game {
             let Some(step) = next else { return Ok(()) };
             #[cfg(debug_assertions)]
             {
-                let space = self.pending_choice_action_space().unwrap();
+                let space = self
+                    .pending_choice_action_space()
+                    .ok_or_else(|| AgentError("missing choice after automatic mana tap".into()))?;
                 let (space, _) = self.fold_action_space(space);
                 debug_assert_eq!(
                     Some(&step),
