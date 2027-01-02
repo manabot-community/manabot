@@ -231,7 +231,7 @@ execution_fields! {
     EVENT, "event", 2_081_010_413;
     EVENT_ORDINAL, "event ordinal", 67_256_667;
     EXCESS_DAMAGE, "excess damage", 175_437_631;
-    DAMAGE_DEALT_THIS_WAY, "damage dealt this way", 1_402_118_573;
+    DAMAGE_DEALT_THIS_WAY, "damage dealt this way", 1_900_580_753;
     DAMAGEEVENT_AMOUNT, "DamageEvent::Amount", 1_537_435_414;
     EXCLUDED, "excluded", 2_096_275_163;
     EXECUTION_HOLDER, "execution holder", 2_101_849_078;
