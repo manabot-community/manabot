@@ -6044,31 +6044,35 @@ fn squandered_resources_bounds_floodpits_through_bestow_and_impending() {
     use crate::state::player::PlayerConfig;
 
     let floodpits = "Overlord of the Floodpits";
-    let deck = [
-        ("Mountain", 26),
-        ("Plains", 1),
-        ("Forest", 1),
-        ("Island", 1),
-        ("Underground Sea", 1),
-        ("Tropical Island", 1),
-        ("Taiga", 1),
-        ("Squandered Resources", 1),
-        ("Fires of Invention", 1),
-        ("Glyph Elemental", 1),
-        ("Calix, Guided by Fate", 1),
-        ("Fire Nation Occupation", 1),
-        ("Blood Moon", 1),
-        ("Courser of Kruphix", 1),
-        (floodpits, 1),
+    let opponent_board = ["Blood Moon", "Courser of Kruphix", floodpits];
+    let fires_board = [
+        "Tropical Island",
+        "Underground Sea",
+        "Taiga",
+        "Plains",
+        "Forest",
+        "Calix, Guided by Fate",
+        "Fires of Invention",
     ];
+    let deck = opponent_board
+        .into_iter()
+        .chain(fires_board)
+        .chain([
+            "Island",
+            "Squandered Resources",
+            "Glyph Elemental",
+            "Fire Nation Occupation",
+        ])
+        .map(|name| (name.to_owned(), 1))
+        .chain([("Mountain".to_owned(), 26)]);
     for mode in [ManaPayment::Auto, ManaPayment::Manual] {
-        let players = ["payer", "opponent"]
-            .map(|seat| PlayerConfig::new(seat, deck.map(|(n, k)| (n.into(), k)).into()));
+        let players =
+            ["payer", "opponent"].map(|seat| PlayerConfig::new(seat, deck.clone().collect()));
         let mut game = Game::new(Vec::from(players), 506, false);
         game.keep_opening_hands();
         game.mana_payment[0] = mode;
         let spell = only_card_in_main(&mut game, PAYER, floodpits);
-        for name in ["Blood Moon", "Courser of Kruphix", floodpits] {
+        for name in opponent_board {
             game.scenario_force_battlefield(PlayerId(1), name, true)
                 .unwrap();
         }
@@ -6083,15 +6087,7 @@ fn squandered_resources_bounds_floodpits_through_bestow_and_impending() {
         put(&mut payable, "Island");
         compare_color_offers(&mut payable, resources, spell, true, mode);
 
-        for name in [
-            "Tropical Island",
-            "Underground Sea",
-            "Taiga",
-            "Plains",
-            "Forest",
-            "Calix, Guided by Fate",
-            "Fires of Invention",
-        ] {
+        for name in fires_board {
             put(&mut game, name);
         }
         game.scenario_force_card_in_hand(PAYER, "Fire Nation Occupation")

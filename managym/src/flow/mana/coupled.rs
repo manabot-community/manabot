@@ -446,6 +446,8 @@ impl<'a> CoupledPayment<'a> {
     /// as a land nor leave through its own cost or last-counter suffix.
     fn land_supply(&self, game: &Game, model: &PaymentModel) -> Option<LandSupply> {
         use crate::state::card::{StaticAbility, StaticScope};
+        use Modification::{AddSubtypes, CantCast, CantCastMoreThan, RemoveTypes};
+
         if self.has_auxiliary_costs_or_sources()
             || model.life_colors != 0
             || game.life_to_mana_permission(self.player).is_some()
@@ -471,41 +473,37 @@ impl<'a> CoupledPayment<'a> {
             // Inspect underlying rules too. A suppressed grant or an ability
             // removal must not become active after a sacrifice.
             for ability in &object.statics {
-                // CR 601.2e-g. Casting legality is settled before payment.
-                // A turn check on casting cannot change mana production.
-                if matches!(ability, StaticAbility::PlayerHas { modification, .. }
-                    if matches!(modification.as_ref(), Modification::CantCast(_) | Modification::CantCastMoreThan { .. }))
-                {
-                    continue;
-                }
-                // Bestow and impending change only their own type line. On
-                // a nonland without activations, neither becoming a creature
-                // nor gaining an Aura subtype can unlock a tap or sacrifice.
-                // Other type grants still have to pass the profile below.
-                if matches!(ability, StaticAbility::Continuous(effect)
-                    if effect.scope == StaticScope::This
-                        && !object.types.is_land()
-                        && !view.is_land()
-                        && view.activated_abilities.is_empty()
-                        && effect.modifications.iter().all(|m| matches!(m,
-                            Modification::RemoveTypes(_) | Modification::AddSubtypes(_))))
-                {
-                    continue;
-                }
-                if let StaticAbility::SetsLandType(set) = ability {
-                    if set.condition.is_some()
-                        || !set.predicate.only_type_line_and_colors()
-                        || view.is_land()
-                        || view.activated_abilities.iter().any(|a| {
-                            a.mana_parts().is_some_and(|(_, suffix)| {
-                                a.source_departure().is_some() || !suffix.is_empty()
+                match ability {
+                    // CR 601.2e-g. Casting legality is settled before payment.
+                    StaticAbility::PlayerHas { modification, .. }
+                        if matches!(
+                            modification.as_ref(),
+                            CantCast(_) | CantCastMoreThan { .. }
+                        ) => {}
+                    // Bestow and impending cannot make this nonland a payer.
+                    StaticAbility::Continuous(effect)
+                        if effect.scope == StaticScope::This
+                            && !object.types.is_land()
+                            && !view.is_land()
+                            && view.activated_abilities.is_empty()
+                            && effect
+                                .modifications
+                                .iter()
+                                .all(|m| matches!(m, RemoveTypes(_) | AddSubtypes(_))) => {}
+                    StaticAbility::SetsLandType(set) => {
+                        if set.condition.is_some()
+                            || !set.predicate.only_type_line_and_colors()
+                            || view.is_land()
+                            || view.activated_abilities.iter().any(|a| {
+                                a.mana_parts().is_some_and(|(_, suffix)| {
+                                    a.source_departure().is_some() || !suffix.is_empty()
+                                })
                             })
-                        })
-                    {
-                        return None;
+                        {
+                            return None;
+                        }
                     }
-                } else {
-                    profile.add_static(ability);
+                    _ => profile.add_static(ability),
                 }
             }
             if permanent.controller != self.player {
