@@ -173,6 +173,17 @@ impl ExecutionNote for (CounterKind, i32) {
     }
 }
 
+/// "if it is a creature, 1 +1/+1 counter".
+impl ExecutionNote for (CardPredicate, CounterKind, i32) {
+    fn note(&self) -> String {
+        format!(
+            "if it is {}, {}",
+            predicate_description(&self.0, "card"),
+            counted_counters(self.1, i64::from(self.2))
+        )
+    }
+}
+
 pub(super) fn counted_counters(kind: CounterKind, count: i64) -> String {
     let noun = if count == 1 { "counter" } else { "counters" };
     format!("{count} {} {noun}", counter_description(kind))

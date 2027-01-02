@@ -5726,6 +5726,7 @@ fn turn_entry_thresholds_count_arrivals_after_replacements() {
             modifications: vec![Modification::AddTypes(vec![CardType::Land])],
             source: None,
             controller,
+            conditional_counters: Vec::new(),
         })),
         ..Default::default()
     };

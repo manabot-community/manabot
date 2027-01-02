@@ -120,4 +120,5 @@ cohorts! {
     lci_creatures_4 => "lci_creatures_4.rs",
     lci_first => "lci_first.rs",
     bro => "bro.rs",
+    bro_spells => "bro_spells.rs",
 }

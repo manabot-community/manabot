@@ -988,6 +988,177 @@ fn flameshape_projects_conditional_land_grants_only_for_the_controller() {
     }
 }
 
+fn pass_to_target(game: &mut Game) {
+    for _ in 0..8 {
+        if matches!(
+            game.action_space().unwrap().actions.first(),
+            Some(Action::ChooseTarget { .. })
+        ) {
+            return;
+        }
+        step_offer(game, pass_priority);
+    }
+    panic!("expected target choice");
+}
+
+#[test]
+fn soul_partition_projects_cost_increase_of_the_owners_exile_permission() {
+    let (owner, foe) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Soul Partition", "Gray Ogre"]);
+    game.scenario_force_battlefield(foe, "Gray Ogre", true)
+        .unwrap();
+    hand_card(&mut game, owner, "Soul Partition");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("1W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    pass_to_target(&mut game);
+    step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+    for _ in 0..4 {
+        step_offer(&mut game, pass_priority);
+    }
+    for card_frames in [false, true] {
+        for viewer in [owner, foe] {
+            let input = project_for_player(&game, viewer, 64, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let taxed = input
+                .nodes
+                .iter()
+                .flat_map(|node| &node.programs)
+                .any(|program| program.contains(&field("cost_increase")));
+            assert!(taxed, "viewer {viewer:?}, card_frames {card_frames}");
+        }
+    }
+}
+
+/// CR 614.12, 616.1a: Recommission's "if it's a creature" counter is still
+/// pending while the returned Phantasmal Image chooses what to copy, so every
+/// consumer projection names it.
+#[test]
+fn recommission_conditional_counter_projects_while_the_copy_choice_waits() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Recommission", "Phantasmal Image", "Gray Ogre"]);
+    game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let image = hand_card(&mut game, owner, "Phantasmal Image");
+    game.move_object(image, ZoneType::Graveyard);
+    hand_card(&mut game, owner, "Recommission");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("1W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    pass_to_target(&mut game);
+    step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+    pass_to_target(&mut game);
+    let kind = program(&(
+        crate::state::predicate::CardPredicate::card_type(crate::state::card::CardType::Creature),
+        CounterKind::PlusOnePlusOne,
+        1i32,
+    ))
+    .unwrap();
+    for card_frames in [false, true] {
+        for viewer in [owner, PlayerId(1)] {
+            let input = project_for_player(&game, viewer, 64, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let carries = input.nodes.iter().any(|node| {
+                node.programs
+                    .iter()
+                    .any(|p| p.windows(kind.len()).any(|w| w == kind))
+            });
+            // Suspended decision frames are acting-seat-only.
+            assert_eq!(
+                carries,
+                viewer == owner,
+                "viewer {viewer:?}, frames {card_frames}"
+            );
+        }
+    }
+    let frames = game.build_continuation_frames(owner, true);
+    let field_name = "entry conditional counters";
+    assert!(
+        frames.iter().any(|frame| frame
+            .effect_execution_description
+            .as_deref()
+            .is_some_and(|d| d.contains(field_name))),
+        "{frames:#?}"
+    );
+}
+
+#[test]
+fn over_the_top_copy_choice_projects_only_revealed_cards_under_both_layouts() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Over the Top",
+        "Clone",
+        "Hill Giant",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Goblin Firebomb",
+    ]);
+    for _ in 0..2 {
+        game.scenario_force_battlefield(owner, "Gray Ogre", true)
+            .unwrap();
+    }
+    let top: Vec<ObjectId> = ["Clone", "Hill Giant", "Goblin Firebomb"]
+        .iter()
+        .map(|name| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Library, owner)
+                .iter()
+                .copied()
+                .find(|id| game.state[*id].name == *name)
+                .unwrap()
+        })
+        .collect();
+    for object in top.iter().rev() {
+        let appearance = game.latest_appearance(*object).unwrap();
+        game.reposition_library_object(owner, appearance, usize::MAX);
+    }
+    hand_card(&mut game, owner, "Over the Top");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("5RR"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    pass_to_target(&mut game);
+    // The reveal is public: the revealed cards project as the owner's library
+    // objects for both viewers under both layouts; the unrevealed third card
+    // neither projects as a library object nor leaks into a known decklist.
+    let def = |i: usize| game.state[top[i]].definition_id.0;
+    let (clone, giant, firebomb) = (def(0), def(1), def(2));
+    for card_frames in [false, true] {
+        for viewer in [owner, PlayerId(1)] {
+            let input = project_for_player(&game, viewer, 64, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let library = |definition: u32| {
+                input
+                    .nodes
+                    .iter()
+                    .filter(|n| {
+                        n.definition == Some(definition)
+                            && matches!(&n.data, NodeData::Object(o)
+                                if o.zone == ZoneType::Library as i32 + 1
+                                    && o.viewer_owns == i32::from(viewer == owner))
+                    })
+                    .count()
+            };
+            let ctx = format!("viewer {viewer:?}, frames {card_frames}");
+            assert_eq!(library(clone), 1, "Clone revealed: {ctx}");
+            assert_eq!(library(giant), 1, "Hill Giant revealed: {ctx}");
+            assert_eq!(library(firebomb), 0, "Firebomb stays hidden: {ctx}");
+        }
+    }
+}
+
 #[test]
 fn input_offers_warp_exile_recast_only_on_a_later_turn() {
     use crate::state::permission::PlayKeyword;
