@@ -979,8 +979,17 @@ impl Execution {
     ) {
         let mut child = self.child_scope(effects);
         // The chosen amount acts on what the enclosing instruction tapped.
-        if let Some(results) = &self.results {
-            child.results_mut().tapped = results.tapped.clone();
+        if self.results.as_ref().is_some_and(|r| !r.tapped.is_empty()) {
+            let parent_reads = reads_tapped_this_way(&self.active);
+            if reads_tapped_this_way(&child) {
+                child.results_mut().tapped = if parent_reads {
+                    self.results().tapped.clone()
+                } else {
+                    std::mem::take(&mut self.results_mut().tapped)
+                };
+            } else if !parent_reads {
+                self.results_mut().tapped.clear();
+            }
         }
         self.push(child, ReturnAction::Return);
         self.scope_mut().secret_kind = secret_kind;
@@ -1167,7 +1176,10 @@ impl Frame {
 }
 
 /// Whether any part of a remaining instruction matches.
-fn queue_reads(frame: &Frame, matches: fn(&dyn std::any::Any) -> bool) -> bool {
+fn queue_reads<'a>(
+    effects: impl Iterator<Item = &'a Effect>,
+    matches: fn(&dyn std::any::Any) -> bool,
+) -> bool {
     struct Reads(fn(&dyn std::any::Any) -> bool, bool);
     impl Visitor for Reads {
         fn node(&mut self, node: &dyn std::any::Any) {
@@ -1175,7 +1187,7 @@ fn queue_reads(frame: &Frame, matches: fn(&dyn std::any::Any) -> bool) -> bool {
         }
     }
     let mut reads = Reads(matches, false);
-    for effect in frame.remaining() {
+    for effect in effects {
         effect.walk(&mut reads);
     }
     reads.1
@@ -1184,7 +1196,7 @@ fn queue_reads(frame: &Frame, matches: fn(&dyn std::any::Any) -> bool) -> bool {
 /// Drawn duplicates remain interchangeable unless a later instruction
 /// refers to the cards drawn this way.
 pub(super) fn reads_moved(frame: &Frame) -> bool {
-    queue_reads(frame, |node| {
+    queue_reads(frame.remaining(), |node| {
         matches!(
             node.downcast_ref::<ObjectSelector>(),
             Some(ObjectSelector::Moved)
@@ -1197,7 +1209,7 @@ pub(super) fn reads_moved(frame: &Frame) -> bool {
 
 /// "A player dealt damage this way".
 fn reads_damaged_players(frame: &Frame) -> bool {
-    queue_reads(frame, |node| {
+    queue_reads(frame.remaining(), |node| {
         matches!(
             node.downcast_ref::<PlayerSelector>(),
             Some(PlayerSelector::DamagedThisWay)
@@ -1207,7 +1219,8 @@ fn reads_damaged_players(frame: &Frame) -> bool {
 
 /// "A creature tapped this way".
 pub(super) fn reads_tapped_this_way(frame: &Frame) -> bool {
-    queue_reads(frame, |node| {
+    let iterations = frame.iteration.iter().flat_map(|it| &it.effects);
+    queue_reads(frame.remaining().chain(iterations), |node| {
         matches!(
             node.downcast_ref::<ObjectSelector>(),
             Some(ObjectSelector::TappedThisWay)
@@ -1217,7 +1230,7 @@ pub(super) fn reads_tapped_this_way(frame: &Frame) -> bool {
 
 /// "The damage dealt this way".
 fn reads_damage_dealt(frame: &Frame) -> bool {
-    queue_reads(frame, |node| {
+    queue_reads(frame.remaining(), |node| {
         matches!(
             node.downcast_ref::<crate::state::ability::EffectValue>(),
             Some(crate::state::ability::EffectValue::DamageDealtThisWay)
@@ -1227,7 +1240,7 @@ fn reads_damage_dealt(frame: &Frame) -> bool {
 
 /// An object's power or toughness.
 pub(super) fn reads_power_or_toughness(frame: &Frame) -> bool {
-    queue_reads(frame, |node| {
+    queue_reads(frame.remaining(), |node| {
         matches!(
             node.downcast_ref::<ObjectProperty>(),
             Some(ObjectProperty::Power | ObjectProperty::Toughness)
@@ -9601,6 +9614,24 @@ mod iteration_tests {
             effects: vec![],
         }));
         frame.into()
+    }
+
+    #[test]
+    fn suppression_ray_reader_in_an_iteration_or_enclosing_block_is_live() {
+        let mut frame = iteration(2);
+        let reader = super::Effect::Tap {
+            what: super::ObjectSelector::TappedThisWay,
+        };
+        frame
+            .iteration
+            .as_mut()
+            .unwrap()
+            .effects
+            .push(reader.clone());
+        assert!(super::reads_tapped_this_way(&frame));
+        let mut outer = Frame::new(PlayerId(0), vec![reader]);
+        outer.for_player(PlayerId(1), &[]);
+        assert!(super::reads_tapped_this_way(&outer));
     }
 
     #[test]

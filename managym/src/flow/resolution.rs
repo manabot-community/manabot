@@ -5536,6 +5536,12 @@ impl Game {
                 };
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
+                // The selection now owns its pool and candidates across every pick.
+                if *from == ObjectSelector::TappedThisWay
+                    && !super::decision::reads_tapped_this_way(frame)
+                {
+                    frame.results_mut().tapped.clear();
+                }
                 if searches_library || searches_both {
                     frame.complete_with_event(GameEvent::LibrarySearched {
                         player: frame.actor,

@@ -17204,6 +17204,94 @@ fn wear_tear_fused_offer_and_target_slots_follow_the_announcement() {
     );
 }
 
+#[test]
+fn suppression_ray_keeps_tapped_objects_only_for_pending_readers() {
+    use crate::{
+        flow::decision::Frame,
+        state::{ability::EffectValue, card::ValueChoiceKind},
+    };
+
+    let counters = |on| Effect::PutCounters {
+        on,
+        kind: CounterKind::Stun,
+        amount: EffectValue::Fixed(1),
+    };
+    let choice = |effects| Effect::ChooseValue {
+        secret: false,
+        random: false,
+        kind: ValueChoiceKind::Number { min: 0, max: 2 },
+        effects,
+    };
+    let actor = PlayerId(0);
+    for later_read in [false, true] {
+        let mut game = priority_fixture(&["Gray Ogre", "Gray Ogre"]);
+        let objects: Vec<_> = (0..2)
+            .map(|_| {
+                let id = game
+                    .scenario_force_battlefield(actor, "Gray Ogre", true)
+                    .unwrap();
+                game.permanent_object(id).unwrap()
+            })
+            .collect();
+        let mut effects = vec![
+            Effect::Tap {
+                what: ObjectSelector::Selected,
+            },
+            choice(vec![Effect::select_cards(
+                ObjectSelector::TappedThisWay,
+                Default::default(),
+                1,
+                EffectValue::Fixed(1),
+                vec![],
+                vec![],
+            )]),
+        ];
+        if later_read {
+            effects.push(counters(ObjectSelector::TappedThisWay));
+        }
+        let mut frame = Frame::new(actor, effects);
+        frame.scope_mut().selected = objects.clone();
+        game.run_execution(frame).unwrap();
+        let parent = if later_read { objects.as_slice() } else { &[] };
+        let execution = &game.state.suspended_decision.as_ref().unwrap().execution;
+        assert_eq!(execution.callers[0].results().tapped, parent);
+        assert_eq!(execution.results().tapped, objects);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        game.step(1).unwrap();
+        let execution = &game.state.suspended_decision.as_ref().unwrap().execution;
+        assert_eq!(execution.callers[0].results().tapped, parent);
+        assert!(execution.results().tapped.is_empty());
+        let offered: Vec<_> = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, objects);
+    }
+
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let id = game
+        .scenario_force_battlefield(actor, "Gray Ogre", true)
+        .unwrap();
+    let mut frame = Frame::new(
+        actor,
+        vec![counters(ObjectSelector::Selected), choice(vec![])],
+    );
+    frame
+        .scope_mut()
+        .selected
+        .push(game.permanent_object(id).unwrap());
+    game.run_execution(frame).unwrap();
+    let execution = &game.state.suspended_decision.as_ref().unwrap().execution;
+    assert!(execution.callers[0].results.is_some());
+    assert!(execution.results.is_none());
+}
+
 /// Suppression Ray paused at its energy choice (CR 701.26a): the creatures the
 /// spell tapped, not the ones already tapped, reach both graph settings and
 /// the agent's effect view, and they enter the state digest.
