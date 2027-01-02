@@ -4994,3 +4994,26 @@ fn irencrag_feat_limit_binds_its_controller_until_end_of_turn() {
     let next_turn = put_in_hand(&mut s, 0, "Lightning Bolt");
     assert!(can_cast(&s, next_turn), "the effect ended with the turn");
 }
+
+/// Irencrag Feat restricts casting spells only: once the extra spell is used
+/// up, the controller can still play a land (Oracle ruling 2019-10-04).
+#[test]
+fn irencrag_feat_does_not_stop_playing_lands() {
+    let mut s = five_color_setup(&["Irencrag Feat", "Lightning Bolt", "Mountain"]);
+    let feat = put_in_hand(&mut s, 0, "Irencrag Feat");
+    s.set_player_mana_pool(0, "1RRR");
+    cast_card(&mut s, feat);
+    settle(&mut s);
+    let one = put_in_hand(&mut s, 0, "Lightning Bolt");
+    bolt_player(&mut s, one, 1);
+    let two = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, two));
+    let land = put_in_hand(&mut s, 0, "Mountain");
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == land)),
+        "the land drop is still offered"
+    );
+}
