@@ -9512,12 +9512,27 @@ fn checked_frame(game: &Game) -> crate::decision::DecisionFrame {
     let frame = game.semantic_decision_frame().unwrap();
     assert_eq!(frame.actor as usize, chooser.0);
     assert_eq!(frame.offers.len(), space.actions.len());
+    let observation = Observation::for_player(game, chooser);
+    let view = game.view_for_seat(chooser);
     for (slot, action) in space.actions.iter().enumerate() {
         let offer = &frame.offers[slot];
         assert_eq!(offer.id.0 as usize, slot);
-        if let Some(label) = game.action_description(action) {
-            assert_eq!(offer.label, label);
-        }
+        let option = &observation.action_space.actions[slot];
+        assert_eq!(option.action_type, action.action_type());
+        assert_eq!(option.description, game.action_description(action));
+        // Commands retain the semantic label even when the display names a lone ability.
+        let semantic = game.action_description_with_trigger(
+            &view,
+            action,
+            game.action_trigger(action),
+            &mut Default::default(),
+            crate::flow::action::ActionText::Semantic,
+            None,
+        );
+        assert_eq!(
+            offer.label,
+            semantic.unwrap_or_else(|| format!("{:?}", action.action_type()))
+        );
     }
     frame
 }
