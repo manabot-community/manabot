@@ -689,6 +689,34 @@ fn forests(count: usize) -> PaymentModel<'static> {
 }
 
 #[test]
+fn painland_modes_apply_damage_once_before_a_later_life_payment() {
+    let search = |life, delta, cost, fee: u32| {
+        let mut tap = tapping_ability(vec![Mana::parse("W"), Mana::parse("R")]);
+        tap.life_delta = delta;
+        let mut model = forests(0);
+        model.life = life_budget(life);
+        model.sources = Arc::new(vec![source(0, None, vec![tap])]);
+        model.search(
+            Mana::default(),
+            Obligation::mana_and_life(&ManaCost::parse(cost), fee.into()),
+            SourcePolicy::All,
+        )
+    };
+    let witness = |mode| {
+        Some(vec![
+            PaymentStep::Activate(PermanentId(0), 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(mode),
+            PaymentStep::Spend,
+        ])
+    };
+    assert_eq!(search(2, -1, "R", 1), witness(1));
+    assert_eq!(search(1, -1, "R", 1), None);
+    assert_eq!(search(1, -1, "W", 0), witness(0));
+    assert_eq!(search(1, 0, "R", 1), witness(1));
+}
+
+#[test]
 fn exile_reservations_keep_the_first_ordered_sacrifice_witness() {
     use super::ExileMana;
 

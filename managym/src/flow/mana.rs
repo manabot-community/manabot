@@ -1202,7 +1202,6 @@ impl ManaActivation {
             && !self.limited
             && self.counter_cost.is_none()
             && self.life_cost == 0
-            && self.life_delta == 0
     }
 
     fn max_net(&self) -> u64 {
@@ -3308,7 +3307,13 @@ impl PaymentModel<'_> {
                         // Try it in printed order with the tap already reserved,
                         // keeping the zero-fee Spend in the executable witness.
                         if ability.is_bare_tap() {
-                            let Some(life) = state.life.exile(ability.graveyard_exile) else {
+                            // The ability resolves immediately (CR 605.3b). Its damage
+                            // changes what can be paid next (CR 119.4).
+                            let Some(life) =
+                                state.life.exile(ability.graveyard_exile).and_then(|life| {
+                                    life.activate(ability.life_cost, ability.life_delta)
+                                })
+                            else {
                                 continue;
                             };
                             for (mode, output) in ability.outputs.iter().enumerate() {
