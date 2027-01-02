@@ -1838,3 +1838,84 @@ fn wish_offers_outside_game_plays_at_normal_cost_and_timing() {
         "costs still have to be paid"
     );
 }
+
+/// Two resolved Wishes grant two independent outside-game plays (CR 400.11),
+/// each spent by one play, and the unused grant expires at end of turn. A
+/// cold restore keeps the unplayed sideboard cards outside the game and out of
+/// the opponent's view.
+#[test]
+fn two_wishes_grant_two_independent_outside_game_plays_that_expire() {
+    use crate::support::{
+        game::{deck, force_new_card_in_hand},
+        play::{cast_card, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+    let mut s = Scenario::with_sideboards(
+        deck(&[("Island", 20), ("Wish", 20)]),
+        deck(&[("Island", 40)]),
+        deck(&[("Lightning Bolt", 3)]),
+        deck(&[]),
+        71,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let outside_casts = |s: &Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| {
+                matches!(a, Action::CastSpell { object, .. }
+                    if s.game().state.is_outside_game(*object))
+            })
+            .count()
+    };
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "2R");
+        let wish = force_new_card_in_hand(&mut s, 0, "Wish");
+        cast_card(&mut s, wish);
+        resolve_top(&mut s);
+    }
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(outside_casts(&s) > 0, "both grants are live");
+
+    let snapshot = s.snapshot();
+    let restored = snapshot.restore(Default::default()).unwrap();
+    assert!(
+        !restored
+            .observation_for_player(1)
+            .unwrap()
+            .to_json()
+            .contains("Lightning Bolt"),
+        "the opponent never sees an unplayed sideboard card"
+    );
+    let owner = restored.observation_for_player(0).unwrap();
+    assert_eq!(owner.agent_sideboard.len(), 3, "restore keeps the sideboard");
+
+    for _ in 0..2 {
+        assert!(outside_casts(&s) > 0);
+        let bolt = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| {
+                matches!(a, Action::CastSpell { object, .. }
+                    if s.game().state.is_outside_game(*object))
+            })
+            .unwrap();
+        s.step_action(bolt);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        resolve_top(&mut s);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(outside_casts(&s), 0, "two grants, two plays");
+
+    // A single Wish's grant expires at the end of the turn.
+    s.set_player_mana_pool(0, "2R");
+    let wish = force_new_card_in_hand(&mut s, 0, "Wish");
+    cast_card(&mut s, wish);
+    resolve_top(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(outside_casts(&s), 0, "the grant ended with the turn");
+}

@@ -17262,3 +17262,46 @@ fn suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest() {
         replay.state_digest_over(default_content_pack())
     );
 }
+
+/// Wish grants its outside-game play through `PlayScope::OutsideGame`, so the
+/// owner's graph lists the sideboard while Wish is in the deck and the
+/// opponent's graph never shows an unplayed sideboard card.
+#[test]
+fn input_wish_projects_the_sideboard_to_its_owner_only() {
+    use crate::state::player::PlayerConfig;
+
+    let [owner, opponent] = [PlayerId(0), PlayerId(1)];
+    let pack = default_content_pack();
+    let wish = pack.definition_id("Wish").unwrap();
+    assert!(accesses_outside_game(wish));
+    let opt = pack.definition_id("Opt").unwrap().0;
+    let deck = BTreeMap::from([("Island".to_owned(), 39), ("Wish".to_owned(), 1)]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("owner", deck).with_sideboard(BTreeMap::from([("Opt".into(), 1)])),
+        PlayerConfig::new("opponent", BTreeMap::from([("Island".to_owned(), 40)])),
+    ]);
+    setup.decklists = DecklistMode::Closed;
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut game = Game::new(setup, 71, false);
+    game.keep_opening_hands();
+    let outside = |viewer: PlayerId, card_frames: bool| {
+        project_for_player(&game, viewer, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(row) if row.zone == 0))
+            .filter(|node| node.definition == Some(opt))
+            .count()
+    };
+    for card_frames in [false, true] {
+        assert_eq!(outside(owner, card_frames), 1, "frames={card_frames}");
+        assert_eq!(outside(opponent, card_frames), 0, "frames={card_frames}");
+    }
+    let owner_view = Observation::for_player(&game, owner);
+    assert_eq!(owner_view.agent_sideboard.len(), 1);
+    assert!(Observation::for_player(&game, opponent)
+        .agent_sideboard
+        .is_empty());
+}

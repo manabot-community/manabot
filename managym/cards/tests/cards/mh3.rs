@@ -7910,6 +7910,51 @@ fn disciple_of_freyalise_sacrifices_for_life_and_cards() {
     assert_eq!(hand(&s, 0).len(), cards + 6);
 }
 
+/// Disciple of Freyalise (ruling 8b84b43cef26, CR 608.2h): X is the
+/// sacrificed creature's last-known power, counters included, and a token
+/// (which ceases to exist) still counts.
+#[test]
+fn disciple_of_freyalise_uses_last_known_power_of_pumped_and_token_creatures() {
+    use crate::support::game::set_counters;
+    for (fodder, power) in [("Craw Wurm", 9), ("token.cat_1_1_w", 1)] {
+        let mut s = five_color_setup(&["Disciple of Freyalise", "Craw Wurm"]);
+        if fodder.starts_with("token") {
+            s.game_mut().create_token(fodder, PlayerId(0)).unwrap();
+        } else {
+            let wurm = s.force_permanent_on_battlefield(0, fodder);
+            set_counters(&mut s, wurm, CounterKind::PlusOnePlusOne, 3);
+        }
+        let life = s.life(0);
+        let cards = hand(&s, 0).len();
+        crate::support::play::cast_owned(&mut s, "Disciple of Freyalise");
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.life(0), life + power, "{fodder}");
+        assert_eq!(hand(&s, 0).len() as i32, cards as i32 + power, "{fodder}");
+    }
+}
+
+/// Declining the optional sacrifice gains no life and draws nothing.
+#[test]
+fn disciple_of_freyalise_declined_sacrifice_does_nothing() {
+    let mut s = five_color_setup(&["Disciple of Freyalise", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let life = s.life(0);
+    let cards = hand(&s, 0).len();
+    crate::support::play::cast_owned(&mut s, "Disciple of Freyalise");
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    assert_eq!(s.life(0), life);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
 /// Waterlogged Teachings finds an instant from the library.
 #[test]
 fn waterlogged_teachings_searches_for_an_instant() {

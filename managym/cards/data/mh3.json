@@ -919,7 +919,7 @@
               "effect": "If",
               "condition": "Moved",
               "then": [
-                {"effect": "Remember", "what": "Moved"},
+                {"effect": "Remember", "what": "Departed"},
                 {
                   "effect": "GainLife",
                   "amount": {"value": "Property", "of": "Remembered", "property": "Power"}
