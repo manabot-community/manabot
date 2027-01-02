@@ -45,7 +45,7 @@ use crate::{
 };
 use std::sync::Arc;
 
-fn payment_game<const N: usize>(seed: u64, deck: [(&str, usize); N]) -> Game {
+fn payment_game<'a>(seed: u64, deck: impl IntoIterator<Item = (&'a str, usize)>) -> Game {
     Game::new(
         vec![
             PlayerConfig::new(
@@ -4211,7 +4211,7 @@ fn rockets_could_produce_all_colors_without_funding() {
         ManaTypeSource::CouldProduce(Box::new(CardPredicate::card_type(CardType::Artifact)));
     assert_eq!(
         game.mana_types(&artifacts, &Frame::new(player, Vec::new())),
-        crate::flow::mana::mana_types_of(&Mana::parse("WUBRG"))
+        Some(crate::flow::mana::mana_types_of(&Mana::parse("WUBRG")))
     );
 }
 

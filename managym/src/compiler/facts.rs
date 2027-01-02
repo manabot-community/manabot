@@ -783,11 +783,13 @@ pub(crate) fn mana_parts_reads(
                     ManaTypeSource::LastNoted => {}
                     // The other permanents' own mana abilities report the state
                     // their outputs branch on or count.
-                    ManaTypeSource::CouldProduce(predicate) => {
+                    ManaTypeSource::CouldProduce(_) | ManaTypeSource::PaidCouldProduce => {
                         reads
                             .facts
                             .include_fields(ABILITIES | SUBTYPES | CARD_TYPES);
-                        reads.predicate(predicate);
+                        if let ManaTypeSource::CouldProduce(predicate) = of {
+                            reads.predicate(predicate);
+                        }
                     }
                 }
             }

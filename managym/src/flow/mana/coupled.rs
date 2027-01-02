@@ -22,6 +22,14 @@ pub(super) struct CoupledPayment<'a> {
     tapped_return: Option<TappedReturn>,
 }
 
+/// A tap and a sacrifice can both pay. A reflective tap can lose types
+/// when another land leaves, so its current output only bounds supply.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LandSupply {
+    Independent,
+    UpperBound,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) struct HelpedCost {
     pub(super) cost: ManaCost,
@@ -66,6 +74,16 @@ pub(super) enum PaymentCandidate {
 }
 
 impl PaymentModel<'_> {
+    fn land_outputs(&self) -> Option<&LandOutputs> {
+        if !self.scan?.activation_facts.paid_output {
+            return None;
+        }
+        self.sources
+            .iter()
+            .flat_map(|s| &s.abilities)
+            .find_map(|a| a.repeat_outputs.as_deref())
+    }
+
     /// The synchronous prefix uses only simple taps. It is safe when
     /// those taps cannot alter the board that prices or produces mana.
     pub(super) fn exact_tap_model(&self) -> Option<Self> {
@@ -362,7 +380,7 @@ impl<'a> CoupledPayment<'a> {
 
     pub(super) fn payment_shortfall(
         &self,
-        sources: &[ManaSource],
+        model: &PaymentModel<'_>,
         pool: &Mana,
         obligations: &[Obligation],
     ) -> bool {
@@ -378,12 +396,16 @@ impl<'a> CoupledPayment<'a> {
         if matches!(self.game.pending_choice, Some(PendingChoice::Pay { .. })) {
             return false;
         }
+        let sources = &model.sources;
         if self.game.pending_choice.is_none() {
             if let [Obligation::Helped(helped)] = obligations {
                 if self.waterbend_shortfall(sources, pool, helped) {
                     return true;
                 }
             }
+        }
+        if model.land_outputs().is_some() {
+            return self.land_shortfall(self.game, model, pool, obligations);
         }
         obligations.iter().any(|obligation| match obligation {
             Obligation::Pay {
@@ -398,6 +420,143 @@ impl<'a> CoupledPayment<'a> {
             }
             _ => false,
         }) && self.fixed_sources(self.game, Self::fixed_mana_ability)
+    }
+
+    /// Bound each subset of mandatory pips independently. A City of Brass
+    /// offers five types, but sacrificing it can pay only one of {W}{U}{G}.
+    fn land_shortfall(
+        &self,
+        game: &Game,
+        model: &PaymentModel<'_>,
+        pool: &Mana,
+        obligations: &[Obligation],
+    ) -> bool {
+        let Some(cost) = Obligation::mana_only(obligations) else {
+            return false;
+        };
+        let sources = &model.sources;
+        game.state.suspended_decision.is_none()
+            && (Self::net_shortfall(sources, pool, cost)
+                || Self::color_shortfall(sources, pool, cost))
+            && self.land_supply(game, model).is_some()
+    }
+
+    /// Only a nonland outlet can repeat here. Every other producer spends
+    /// its own tap. In particular a land-type supplier can neither be chosen
+    /// as a land nor leave through its own cost or last-counter suffix.
+    fn land_supply(&self, game: &Game, model: &PaymentModel) -> Option<LandSupply> {
+        use crate::state::card::{StaticAbility, StaticScope};
+        use Modification::{AddSubtypes, CantCast, CantCastMoreThan, RemoveTypes};
+
+        if self.has_auxiliary_costs_or_sources()
+            || model.life_colors != 0
+            || game.life_to_mana_permission(self.player).is_some()
+            || game.functioning_command_objects(None).next().is_some()
+            || !game.state.delayed_triggers.is_empty()
+            || !game.state.effects.is_empty()
+        {
+            return None;
+        }
+        let board = game.layer_board();
+        let mut profile = PaymentProfileBuilder::default();
+        let mut supply = LandSupply::Independent;
+        for (id, view) in board.iter() {
+            let permanent = game.live_permanent(id);
+            let object = game.copiable_printed(permanent.object);
+            if !object.triggered_mana_abilities.is_empty()
+                || !view.triggered_mana_abilities.is_empty()
+            {
+                return None;
+            }
+            for replacement in &object.replacement_effects {
+                profile.add_replacement(replacement);
+            }
+            // CR 610.3. A linked card can return during payment only if
+            // the source leaves. Check that source like a land-type supplier.
+            let mut must_stay =
+                game.state.exile_links.iter().any(|link| {
+                    link.source == permanent.object && link.returns_when_source_leaves()
+                });
+            // Inspect underlying rules too. A suppressed grant or an ability
+            // removal must not become active after a sacrifice.
+            for ability in &object.statics {
+                match ability {
+                    // CR 601.2e-g. Casting legality is settled before payment.
+                    StaticAbility::PlayerHas { modification, .. }
+                        if matches!(
+                            modification.as_ref(),
+                            CantCast(_) | CantCastMoreThan { .. }
+                        ) => {}
+                    // Bestow and impending cannot make this nonland a payer.
+                    StaticAbility::Continuous(effect)
+                        if effect.scope == StaticScope::This
+                            && !object.types.is_land()
+                            && !view.is_land()
+                            && view.activated_abilities.is_empty()
+                            && effect
+                                .modifications
+                                .iter()
+                                .all(|m| matches!(m, RemoveTypes(_) | AddSubtypes(_))) => {}
+                    StaticAbility::SetsLandType(set) => {
+                        if set.condition.is_some() || !set.predicate.only_type_line_and_colors() {
+                            return None;
+                        }
+                        must_stay = true;
+                    }
+                    _ => profile.add_static(ability),
+                }
+            }
+            if permanent.controller != self.player {
+                continue;
+            }
+            if must_stay && view.is_land() {
+                return None;
+            }
+            if view.is_land() && !view.triggered_abilities.is_empty() {
+                // Ordinary triggers wait until priority. Keep their sources
+                // distinct even though the trigger cannot fund this payment.
+                supply = LandSupply::UpperBound;
+            }
+            for activation in &view.activated_abilities {
+                let a = &activation.ability;
+                let Some((output, suffix)) = a.mana_parts() else {
+                    continue;
+                };
+                if (must_stay && (a.source_departure().is_some() || !suffix.is_empty()))
+                    || !a.restrictions.is_none()
+                    || !a.cost_modifications.is_empty()
+                    || a.mana_cost.x != 0
+                    || a.mana_cost.mana_value != 0
+                {
+                    return None;
+                }
+                match output {
+                    Effect::AddManaOfType {
+                        of: ManaTypeSource::PaidCouldProduce,
+                    } if !view.is_land()
+                        && suffix.is_empty()
+                        && matches!(a.costs.as_slice(), [PaymentCost::Sacrifice(s)]
+                                if s.count == 1 && s.predicate == CardPredicate::land()
+                                    && !s.attached_to_source) => {}
+                    Effect::AddManaOfType {
+                        of: ManaTypeSource::CouldProduce(predicate),
+                    } if predicate.only_type_line_and_colors()
+                        && suffix.is_empty()
+                        && a.taps_source()
+                        && a.costs.len() == 1 =>
+                    {
+                        supply = LandSupply::UpperBound;
+                    }
+                    _ if Self::fixed_mana_ability(a) => {
+                        if a.costs.len() != 1 || !suffix.is_empty() {
+                            supply = LandSupply::UpperBound;
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        profile.allows_independent_taps().then_some(supply)
     }
 
     /// CR 601.2g-h. On a fixed board each tap can fund at most one mode.
@@ -424,11 +583,11 @@ impl<'a> CoupledPayment<'a> {
                 .fixed
                 .as_ref()
                 .map_or(0, |mana| u64::from(mana.total()));
-            supply += source
-                .abilities
-                .iter()
-                .map(&net)
-                .fold(fixed.max(u64::from(helped && source.keyword)), u64::max);
+            supply += source.supply(
+                ManaTypeSet::ANY,
+                fixed.max(u64::from(helped && source.keyword)),
+                &net,
+            );
         }
         supply < owed
     }
@@ -511,13 +670,9 @@ impl<'a> CoupledPayment<'a> {
                 + sources
                     .iter()
                     .map(|source| {
-                        source
-                            .fixed
-                            .iter()
-                            .chain(source.abilities.iter().flat_map(|a| a.outputs.iter()))
-                            .map(count)
-                            .max()
-                            .unwrap_or(0)
+                        source.supply(set, source.fixed.as_ref().map_or(0, count), |a| {
+                            a.outputs.iter().map(count).max().unwrap_or(0)
+                        })
                     })
                     .sum::<u64>();
             supply < owed
@@ -558,8 +713,11 @@ impl<'a> CoupledPayment<'a> {
     ) -> bool {
         if game.functioning_command_objects(None).next().is_some()
             || !game.state.delayed_triggers.is_empty()
-            // CR 610.3. A sacrifice can return an untapped mana source.
-            || game.state.exile_links.iter().any(|link| link.returns_when_source_leaves())
+            || game
+                .state
+                .exile_links
+                .iter()
+                .any(|link| link.returns_when_source_leaves())
         {
             return false;
         }
@@ -778,7 +936,10 @@ fn upfront_mutates(
             || !super::is_payment_inert_mana_suffix(&activation.suffix),
         sacrifices: departs || activation.sacrifice.is_some(),
         announces_x: activation.needs_x() || activation.announced_x.is_some(),
-        chosen_exile: activation.exile.is_some(),
+        paid_output: activation
+            .output
+            .context_reads()
+            .reads(ContextMask::PAID_COST),
         collect_evidence: activation.collect_evidence.is_some(),
         forage: activation.forage,
         // A chosen sacrifice may take any candidate's rules with it.
@@ -836,6 +997,28 @@ struct CoupledSearch<'a, 'game> {
 }
 
 impl ManaSource {
+    /// Tapping and sacrificing are separate resources. Counting the same
+    /// land for more than one outlet overestimates supply, which is safe.
+    fn supply(
+        &self,
+        set: ManaTypeSet,
+        mut tap: u64,
+        output: impl Fn(&ManaActivation) -> u64,
+    ) -> u64 {
+        let mut sacrifices = 0;
+        for ability in &self.abilities {
+            if let Some(lands) = &ability.repeat_outputs {
+                sacrifices += lands
+                    .values()
+                    .filter(|types| !types.intersection(set).is_empty())
+                    .count() as u64;
+            } else {
+                tap = tap.max(output(ability));
+            }
+        }
+        tap + sacrifices
+    }
+
     /// On a fork the next step can change a land's type or restore a suppressed
     /// static. Entry turn, summoning sickness and static timestamps still matter.
     pub(super) fn same_transition_state(&self, game: &Game, other: &Self) -> bool {
@@ -849,8 +1032,45 @@ impl ManaSource {
 }
 
 impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
+    /// Only the current bill can observe these transitions. Held objects,
+    /// auxiliary costs and reflective readers keep the full identity check.
+    pub(super) fn share_land_transitions(&mut self, game: &Game, payment: &CoupledPayment) {
+        let Some(lands) = self.model.land_outputs() else {
+            return;
+        };
+        if !payment.reservations.is_empty() || !self.extra.is_empty() {
+            return;
+        }
+        let mut bills = self.obligations;
+        if game.state.suspended_decision.is_some() {
+            if !game.choosing_land_for_mana() {
+                return;
+            }
+            // The manual menu includes the activation prefix. Search has already consumed it.
+            if let [Obligation::Choose(_), Obligation::Pay { .. }, Obligation::Output { .. }, rest @ ..] =
+                bills
+            {
+                bills = rest;
+            }
+        }
+        if !bills.is_empty() && Obligation::mana_only(bills).is_none() {
+            return;
+        }
+        if payment.land_supply(game, self.model) == Some(LandSupply::Independent) {
+            self.land_outputs = Some(lands);
+        }
+    }
+
     fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
+        let lands = self.land_outputs;
         self.get_matching(index, key, |_, other, source| {
+            if let Some(lands) = lands {
+                if let (Some(a), Some(b)) =
+                    (lands.get(&other.permanent), lands.get(&source.permanent))
+                {
+                    return a == b;
+                }
+            }
             source.same_transition_state(game, other)
                 && game.interchangeable_permanents(other.permanent, source.permanent)
         })
@@ -1182,6 +1402,9 @@ impl CoupledSearch<'_, '_> {
         pool: &Mana,
         obligations: &[Obligation],
     ) -> bool {
+        if model.land_outputs().is_some() {
+            return self.payment.land_shortfall(game, model, pool, obligations);
+        }
         let (cost, helped) = match game.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::ManaUpfront { activation, .. }) => (&activation.mana_cost, false),
             Some(_) => return false,
@@ -1681,6 +1904,7 @@ impl CoupledSearch<'_, '_> {
         // board — only need native transitions while funding a native activation.
         // Else the pure finish already accounted for their supply.
         let mut classes = SourceClassCache::new(&model, obligations, fee_purpose);
+        classes.share_land_transitions(game, self.payment);
         let prefix_taps = self.prefix_taps;
         let all_sources = self.policy.allows_activations() && prefix_taps.is_none();
         let life_mutates = profile.activation_mutates(
@@ -2197,6 +2421,7 @@ impl CoupledSearch<'_, '_> {
         choice: &ChosenObjects,
     ) -> Option<Vec<PaymentStep>> {
         let mut classes = SourceClassCache::new(model, obligations, &[]);
+        classes.share_land_transitions(game, self.payment);
         model
             .chosen_candidates(&model.resources(), choice)
             .filter(|&index| classes.first_transition(game, index))
