@@ -5402,6 +5402,39 @@ mod break_the_ice {
         assert_eq!(s.battlefield_permanents_named(1, "Mountain").len(), 1);
     }
 
+    /// Reflecting Pool reads what other lands could produce (CR 106.7) and is
+    /// itself read by Break the Ice on the same board, so the predicate must
+    /// resolve on the completed layer board without re-entering it.
+    #[test]
+    fn reflecting_pool_is_destroyed_only_when_a_land_it_reflects_makes_colorless() {
+        let mut s = five_color_unfunded_setup(&["Break the Ice", "Reflecting Pool", "Wastes"]);
+        s.force_permanent_on_battlefield(1, "Reflecting Pool");
+        s.force_permanent_on_battlefield(1, "Wastes");
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "4BB");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Reflecting Pool")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(1, "Wastes").is_empty());
+    }
+
+    #[test]
+    fn reflecting_pool_over_colored_lands_is_spared() {
+        let mut s = five_color_unfunded_setup(&["Break the Ice", "Reflecting Pool"]);
+        s.force_permanent_on_battlefield(1, "Reflecting Pool");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "4BB");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Reflecting Pool").len(),
+            1
+        );
+    }
+
     #[test]
     fn blood_moon_removes_the_colorless_ability_so_the_land_is_no_longer_a_target() {
         let mut s = five_color_unfunded_setup(CARDS);

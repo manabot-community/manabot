@@ -912,6 +912,21 @@ impl CardPredicate {
         &self.fast
     }
 
+    /// CR 106.7: whether this predicate, or any nested one, asks what a
+    /// permanent could produce. Such a read needs the completed layer board.
+    pub fn reads_could_produce(&self) -> bool {
+        let Some(e) = self.extra.as_ref() else {
+            return false;
+        };
+        e.leaves
+            .iter()
+            .any(|n| matches!(n, PredicateNode::Has(Symbol::CouldProduce(_))))
+            || e.any_of
+                .iter()
+                .chain(&e.none_of)
+                .any(Self::reads_could_produce)
+    }
+
     pub fn leaves(&self) -> &[PredicateNode] {
         self.extra.as_ref().map_or(&[], |e| &e.leaves)
     }
