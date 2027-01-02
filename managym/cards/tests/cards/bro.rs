@@ -3427,6 +3427,73 @@ mod noncreature_permanents_2 {
     }
 
     #[test]
+    fn thran_power_suit_counts_current_attachments_per_host() {
+        use crate::support::game::until_end_of_turn;
+        use crate::support::inspect::permanent;
+        use managym::state::{
+            card::{CardType, StaticAbility},
+            effect::Modification,
+            game_object::AttachmentTarget,
+        };
+
+        let mut s = five_color_setup(&["Gray Ogre", "Thran Power Suit", "Take Flight"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let first = s.force_permanent_on_battlefield(0, "Thran Power Suit");
+        let second = s.force_permanent_on_battlefield(1, "Thran Power Suit");
+        let third = s.force_permanent_on_battlefield(1, "Thran Power Suit");
+        let aura = s.force_permanent_on_battlefield(1, "Take Flight");
+        let left = AttachmentTarget::Permanent(permanent(&s, a).object);
+        let right = AttachmentTarget::Permanent(permanent(&s, b).object);
+        for (item, host) in [(first, left), (second, left), (third, right), (aura, left)] {
+            s.game_mut().state.permanents[item]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(host);
+        }
+        // Two independent +3/+3 effects and wards, plus Take Flight's +1/+0.
+        assert_eq!(pt(&s, a), (9, 8));
+        assert_eq!(pt(&s, b), (3, 3));
+        assert_eq!(
+            s.game()
+                .characteristics(a)
+                .static_abilities
+                .iter()
+                .filter(|ability| matches!(ability, StaticAbility::Ward(_)))
+                .count(),
+            2
+        );
+
+        // Read layer 4 before state-based actions detach the former Aura.
+        let mut changed = s.clone();
+        until_end_of_turn(
+            &mut changed,
+            aura,
+            Modification::SetTypes {
+                types: vec![CardType::Artifact],
+                subtypes: vec![],
+            },
+        );
+        assert_eq!(pt(&changed, a).1, 6);
+
+        let mut fork = s.clone();
+        fork.game_mut().phase_out([aura]);
+        assert_eq!(pt(&fork, a), (6, 6));
+        fork.game_mut().state.permanents[second]
+            .as_mut()
+            .unwrap()
+            .attached_to = None;
+        assert_eq!(pt(&fork, a), (3, 3));
+        fork.game_mut().state.permanents[second]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(right);
+        assert_eq!(pt(&fork, b), (6, 6));
+        assert_eq!(pt(&s, a), (9, 8));
+        assert_eq!(pt(&s, b), (3, 3));
+    }
+
+    #[test]
     fn thran_power_suit_grants_ward_only_while_attached() {
         use managym::state::card::StaticAbility;
         let mut s = five_color_setup(&["Thran Power Suit", "Gray Ogre"]);
