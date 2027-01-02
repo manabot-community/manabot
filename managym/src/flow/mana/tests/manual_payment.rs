@@ -394,7 +394,9 @@ fn resolving_cast_payornot_mana_ability() {
     let mut automatic = game.clone();
     automatic.mana_payment[player.0] = ManaPayment::Auto;
     assert_eq!(
-        automatic.automatic_payment_action(space).unwrap(),
+        automatic
+            .automatic_payment_action(space, &mut None)
+            .unwrap(),
         Some(activate.clone())
     );
 
@@ -3861,7 +3863,10 @@ fn automatic_mana_choice_matches_first_shortest_payment() {
             .min_by_key(|&(_, len)| len)
             .unwrap();
         assert_eq!((mode, len), (expected_mode, expected_len));
-        let actual = game.automatic_payment_action(space).unwrap().unwrap();
+        let actual = game
+            .automatic_payment_action(space, &mut None)
+            .unwrap()
+            .unwrap();
         let expected = Action::ChooseMode { player, mode };
         assert_eq!(actual, expected);
         let mut reference = env.fork().unwrap();

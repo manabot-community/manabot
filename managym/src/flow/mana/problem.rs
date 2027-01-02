@@ -574,7 +574,24 @@ impl<'a> PaymentProblem<'a> {
         &self,
         player: PlayerId,
         waterbends: bool,
+        previous: Option<Box<PaymentCompletion>>,
+        completion: &mut Option<Box<PaymentCompletion>>,
     ) -> Result<Option<Action>, AgentError> {
+        let model = self.model;
+        let cost = Obligation::mana_only(self.obligations)
+            .filter(|_| !waterbends && model.coupled.is_none());
+        if let (Some(cost), Some(mut saved)) = (cost, previous) {
+            if saved.matches(player, cost, model, self.pool) {
+                if let Some(step) = saved.remaining.next() {
+                    let action = step.action(player);
+                    debug_assert_eq!(action, self.next_auto_step(player, false, None, &mut None)?);
+                    if let PaymentStep::Fixed(id) = step {
+                        *completion = saved.after_tap(model, id);
+                    }
+                    return Ok(action);
+                }
+            }
+        }
         let path = self
             .witness()
             .ok_or_else(|| AgentError("committed cost has no payment witness".into()))?;
@@ -597,10 +614,44 @@ impl<'a> PaymentProblem<'a> {
             path.first()
         };
         let next = next.ok_or_else(|| AgentError("committed payment has no next step".into()))?;
-        Ok(match next {
+        let action = match next {
             PaymentStep::Spend => Some(Action::PayCost { player }),
             step => step.action(player),
-        })
+        };
+        if let (Some(cost), PaymentStep::Fixed(id)) = (cost, next) {
+            // With only single-unit fixed taps and life-changing alternatives,
+            // moving a fixed unit to the pool cannot enable a non-life match.
+            // A required activation therefore keeps us on the same DFS branch.
+            if matches!(
+                path.iter()
+                    .find(|step| !matches!(step, PaymentStep::Fixed(_))),
+                Some(PaymentStep::Activate(..))
+            ) && model.sources.iter().all(|s| {
+                s.fixed.as_ref().is_none_or(|m| m.total() == 1)
+                    && s.abilities.iter().all(|a| {
+                        (a.life_delta != 0 || a.facts.life)
+                            && matcher::fixed_fee_tap(a)
+                            && a.cost.mana_value == 0
+                            && a.graveyard_exile == 0
+                            && a.outputs.iter().all(|output| output.total() == 1)
+                    })
+            }) {
+                let tapped = *id;
+                let mut saved = Box::new(PaymentCompletion {
+                    player,
+                    cost: cost.clone(),
+                    pool: self.pool.clone(),
+                    life: model.life,
+                    life_colors: model.life_colors,
+                    sources: model.sources.clone(),
+                    tapped,
+                    remaining: path.into_iter(),
+                });
+                saved.remaining.next();
+                *completion = saved.after_tap(model, tapped);
+            }
+        }
+        Ok(action)
     }
 
     pub(super) fn choose_auto_taps(
@@ -1027,5 +1078,49 @@ impl<'a> PaymentProblem<'a> {
             remaining -= 1;
         }
         reserve_taps(&model, remaining, &candidates, &payable)
+    }
+}
+
+impl PaymentCompletion {
+    fn matches(
+        &self,
+        player: PlayerId,
+        cost: &ManaCost,
+        model: &PaymentModel,
+        pool: &Mana,
+    ) -> bool {
+        // The scan may omit tapped lands. Only tap abilities were admitted,
+        // so compare the remaining usable sources in exact search order.
+        self.player == player
+            && self.cost == *cost
+            && self.pool == *pool
+            && self.life == model.life
+            && self.life_colors == model.life_colors
+            && model
+                .sources
+                .iter()
+                .all(|s| s.untapped || s.abilities.iter().all(|a| a.tap_source))
+            && self
+                .sources
+                .iter()
+                .filter(|s| s.untapped && s.permanent != self.tapped)
+                .eq(model.sources.iter().filter(|s| s.untapped))
+    }
+
+    fn after_tap(
+        mut self: Box<Self>,
+        model: &PaymentModel,
+        tapped: PermanentId,
+    ) -> Option<Box<Self>> {
+        let output = model
+            .sources
+            .iter()
+            .find(|s| s.permanent == tapped)?
+            .fixed
+            .as_ref()?;
+        self.sources.clone_from(&model.sources);
+        self.tapped = tapped;
+        self.pool.add(output);
+        Some(self)
     }
 }

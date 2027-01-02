@@ -264,7 +264,7 @@ fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
 
 /// An independent tap whose other costs are fixed amounts of mana and graveyard cards.
 /// The caller must check life changes against the demand.
-fn fixed_fee_tap(ability: &ManaActivation) -> bool {
+pub(super) fn fixed_fee_tap(ability: &ManaActivation) -> bool {
     !ability.facts.chooses_graveyard() && ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited

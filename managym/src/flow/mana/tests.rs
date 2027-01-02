@@ -716,7 +716,44 @@ fn painland_feasibility_preserves_the_ordered_auto_witness() {
             .count(),
         3
     );
-    assert_eq!(problem.projected_plan(), Some(path));
+    assert_eq!(problem.projected_plan(), Some(path.clone()));
+
+    let mut pool = pool;
+    let mut completion = None;
+    let player = super::PlayerId(0);
+    for step in path {
+        let previous = completion.take();
+        let action = model
+            .problem(&pool, &owed)
+            .next_auto_step(player, false, previous, &mut completion)
+            .unwrap();
+        assert_eq!(action, step.action(player));
+        let PaymentStep::Fixed(id) = step else {
+            assert!(completion.is_none());
+            break;
+        };
+        assert!(completion.is_some());
+        let source = Arc::make_mut(&mut model.sources)
+            .iter_mut()
+            .find(|s| s.permanent == id)
+            .unwrap();
+        source.untapped = false;
+        pool.add(source.fixed.as_ref().unwrap());
+        if pool.total() == 1 {
+            // An unexpected pool change invalidates the rest of the prefix.
+            let problem = model.problem(&pool, &owed);
+            let mut stale = None;
+            problem
+                .next_auto_step(player, false, None, &mut stale)
+                .unwrap();
+            assert!(stale.is_some());
+            let action = model
+                .problem(&Mana::parse("CWR"), &owed)
+                .next_auto_step(player, false, stale, &mut None)
+                .unwrap();
+            assert!(matches!(action, Some(super::Action::PayCost { .. })));
+        }
+    }
 }
 
 #[test]

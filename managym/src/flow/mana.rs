@@ -1362,6 +1362,18 @@ enum PaymentStep {
     PayLifeToAddMana,
 }
 
+/// The next payment query expected after a fixed tap in this tick.
+pub(super) struct PaymentCompletion {
+    player: PlayerId,
+    cost: ManaCost,
+    pool: Mana,
+    life: CostBudget,
+    life_colors: u8,
+    sources: Arc<Vec<ManaSource>>,
+    tapped: PermanentId,
+    remaining: std::vec::IntoIter<PaymentStep>,
+}
+
 impl PaymentStep {
     fn action(&self, player: PlayerId) -> Option<Action> {
         match self {
@@ -6188,10 +6200,13 @@ impl Game {
     /// taps are the one exception and are still made for the player. Optional
     /// costs still offer Pay/Decline, and a deliberate priority float still
     /// chooses its output.
-    pub(crate) fn automatic_payment_action(
+    pub(super) fn automatic_payment_action(
         &self,
         space: &ActionSpace,
+        completion: &mut Option<Box<PaymentCompletion>>,
     ) -> Result<Option<Action>, AgentError> {
+        // Any intervening choice or non-payment action ends the fixed prefix.
+        let previous = completion.take();
         let Some(player) = space
             .player
             .filter(|&player| self.automatic_mana_payment(player))
@@ -6367,7 +6382,7 @@ impl Game {
                 &self.pooled_mana(player),
                 &self.payment_obligations_for(player, &model),
             )
-            .next_auto_step(player, waterbends)
+            .next_auto_step(player, waterbends, previous, completion)
     }
 
     pub(crate) fn mana_float_mode(&self, player: PlayerId) -> ManaFloats {
