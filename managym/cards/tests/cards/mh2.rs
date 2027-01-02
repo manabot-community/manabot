@@ -5205,6 +5205,78 @@ mod obsidian_charmaw {
     }
 }
 
+/// The caster orders an evoked Foundation Breaker's enter/destroy trigger and
+/// its sacrifice trigger either way; the artifact is destroyed and the
+/// creature sacrificed in both orders (ruling 12049a8e23ba).
+#[test]
+fn foundation_breaker_evoke_triggers_resolve_in_either_order() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, choose_mode, pass_until, pay_or_decline, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    for pick in [0, 1] {
+        let mut s = five_color_setup(&["Foundation Breaker", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        cast_owned(&mut s, "Foundation Breaker");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        let mut ordered = false;
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::OrderTriggers => {
+                    ordered = true;
+                    s.step_action(pick);
+                }
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(ring)));
+                }
+                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        assert!(ordered, "two triggers wait to be ordered");
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Foundation Breaker")
+            .is_empty());
+    }
+}
+
+/// Declining Foundation Breaker's optional destroy leaves the artifact in
+/// play; an evoked Breaker is still sacrificed (CR 702.74a).
+#[test]
+fn foundation_breaker_may_decline_to_destroy() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, pass_until, pay_or_decline, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    for evoke in [false, true] {
+        let mut s = five_color_setup(&["Foundation Breaker", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        cast_owned(&mut s, "Foundation Breaker");
+        pay_or_decline(&mut s, evoke);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        crate::support::play::settle_answering_may(&mut s, false);
+        assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Foundation Breaker")
+                .len(),
+            usize::from(!evoke)
+        );
+    }
+}
+
 /// Foundation Breaker's enter trigger may destroy a target artifact; cast
 /// for its evoke cost it is also sacrificed (CR 702.74a).
 #[test]

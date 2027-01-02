@@ -2962,6 +2962,40 @@ fn wrenns_resolve_exiles_two_and_lets_you_play_them() {
     )));
 }
 
+/// Wrenn's Resolve's plays follow normal timing and costs (ruling 5885b098302e)
+/// and the cards stay in exile after the window closes (ruling 3f14679cf720).
+#[test]
+fn wrenns_resolve_plays_follow_timing_and_cost_and_unplayed_cards_stay_exiled() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{cast_owned, castable_with_pool, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Wrenn's Resolve", "Mountain", "Divination"]);
+    let cards = pin_top(&mut s, &["Mountain", "Divination"]);
+    cast_owned(&mut s, "Wrenn's Resolve");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    // Sorcery timing: not during the opponent's turn, even with the mana.
+    s.advance_to_active_step(1, StepKind::Main);
+    let id = now(&s, cards[1]);
+    assert!(!castable_with_pool(&mut s, "2U", id));
+    // Normal cost: unaffordable with an empty pool, affordable with {2}{U}.
+    s.advance_to_active_step(0, StepKind::Main);
+    let divination_now = now(&s, cards[1]);
+    assert!(!castable_with_pool(&mut s, "", divination_now));
+    assert!(castable_with_pool(&mut s, "2U", divination_now));
+    // The window ends with your next turn; unplayed cards remain in exile.
+    s.advance_to_active_step(0, StepKind::End);
+    s.advance_to_active_step(1, StepKind::Main);
+    for card in &cards {
+        assert_eq!(zone_of(&s, now(&s, *card)), Some(ZoneType::Exile));
+    }
+    let id = now(&s, cards[1]);
+    assert!(!castable_with_pool(&mut s, "2U", id));
+}
+
 /// Halo Forager's optional {X} payment casts a matching-cost instant from a
 /// graveyard for free, exiling it afterwards.
 #[test]

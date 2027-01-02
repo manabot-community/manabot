@@ -8093,6 +8093,59 @@ fn orderly_plaza_is_played_from_the_back_face_and_enters_tapped() {
     assert!(tapped(&s, plaza));
 }
 
+/// Play `front` from hand as its back-face land, untap it, and pay a real
+/// one-colour spell with each of `colors` through its `ChooseOne` mana ability.
+fn back_face_land_pays_each_color(front: &str, land: &str, colors: &str) {
+    let spells = [
+        ('W', "Healer's Hawk"),
+        ('U', "Wind Drake"),
+        ('B', "Typhoid Rats"),
+        ('R', "Raging Goblin"),
+        ('G', "Llanowar Elves"),
+    ];
+    for (color, spell) in spells {
+        let mut s = five_color_unfunded_setup(&[front, spell]);
+        let card = force_new_card_in_hand(&mut s, 0, front);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
+        );
+        let plains = permanent_named(&s, land);
+        assert!(tapped(&s, plains), "{land} enters tapped");
+        s.game_mut().state.permanents[plains]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        // Wind Drake is {2}{U}: the pool pays its generic part.
+        s.set_player_mana_pool(0, if color == 'U' { "2" } else { "" });
+        let id = force_new_card_in_hand(&mut s, 0, spell);
+        assert_eq!(
+            crate::support::play::castable(&mut s, id),
+            colors.contains(color),
+            "{land} for {color}"
+        );
+        if colors.contains(color) {
+            cast_card(&mut s, id);
+            settle(&mut s);
+            assert!(tapped(&s, plains), "{land} pays {color}");
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        }
+    }
+}
+
+/// Orderly Plaza taps for {W} or {U}, and for nothing else.
+#[test]
+fn orderly_plaza_pays_white_or_blue_through_its_mana_ability() {
+    back_face_land_pays_each_color("Suppression Ray", "Orderly Plaza", "WU");
+}
+
+/// Inundated Archive taps for {U} or {B}, and for nothing else.
+#[test]
+fn inundated_archive_pays_blue_or_black_through_its_mana_ability() {
+    back_face_land_pays_each_color("Waterlogged Teachings", "Inundated Archive", "UB");
+}
+
 /// Devourer of Destiny's cast trigger resolves before the spell does: the
 /// permanent is exiled while Devourer is still on the stack, and the trigger
 /// still resolves if Devourer is countered in response.

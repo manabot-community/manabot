@@ -703,6 +703,61 @@ fn skullcrack_lock_blocks_setting_life_higher_but_not_lower() {
     }
 }
 
+/// Skullcrack's life-gain lock leaves no life to gain, so a "gain that much
+/// plus 1" replacement has nothing to modify (ruling 0e0887b839b5).
+#[test]
+fn skullcrack_leaves_life_gain_replacements_nothing_to_replace() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, cast_owned, spend_colorless},
+    };
+    use managym::state::game_object::PlayerId;
+    for locked in [false, true] {
+        let mut s = five_color_setup(&["Skullcrack", "Angel of Vitality", "Lightning Helix"]);
+        s.force_permanent_on_battlefield(0, "Angel of Vitality");
+        if locked {
+            cast_owned(&mut s, "Skullcrack");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, helix);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(0, if locked { 20 } else { 24 });
+    }
+}
+
+/// Skullcrack's "damage can't be prevented" overrides a prevention effect
+/// that is already in place.
+#[test]
+fn skullcrack_overrides_an_existing_damage_prevention_effect() {
+    use crate::support::play::{cast_owned, spend_colorless};
+    use managym::state::game_object::PlayerId;
+    for skullcrack in [false, true] {
+        let mut s =
+            five_color_setup(&["Skullcrack", "Surge of Salvation", "Whipflare", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_owned(&mut s, "Surge of Salvation");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        if skullcrack {
+            cast_owned(&mut s, "Skullcrack");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        cast_owned(&mut s, "Whipflare");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let damaged = s.game().state.permanents[ogre]
+            .as_ref()
+            .map_or(true, |p| p.damage > 0);
+        assert_eq!(damaged, skullcrack);
+    }
+}
+
 /// Skullcrack targets only the planeswalker: if it is gone on resolution the
 /// spell does nothing, so neither damage nor the life-gain lock happens.
 #[test]

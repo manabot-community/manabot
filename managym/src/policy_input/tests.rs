@@ -17227,7 +17227,13 @@ fn suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest() {
         game.scenario_refresh_priority().unwrap();
         step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
         step_offer(&mut game, |a| {
-            matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. })
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
+            )
         });
         for _ in 0..2 {
             step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));

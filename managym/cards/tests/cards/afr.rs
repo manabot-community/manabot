@@ -1890,7 +1890,11 @@ fn two_wishes_grant_two_independent_outside_game_plays_that_expire() {
         "the opponent never sees an unplayed sideboard card"
     );
     let owner = restored.observation_for_player(0).unwrap();
-    assert_eq!(owner.agent_sideboard.len(), 3, "restore keeps the sideboard");
+    assert_eq!(
+        owner.agent_sideboard.len(),
+        3,
+        "restore keeps the sideboard"
+    );
 
     for _ in 0..2 {
         assert!(outside_casts(&s) > 0);

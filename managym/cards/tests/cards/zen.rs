@@ -1683,6 +1683,37 @@ fn goblin_guide_gives_the_defender_a_revealed_land_only() {
     assert_eq!(run("Gray Ogre"), Some(ZoneType::Library));
 }
 
+/// A nonland card Goblin Guide reveals stays on top, and the attacker keeps
+/// knowing it: their observation lists it at library position 0.
+#[test]
+fn goblin_guide_reveal_of_a_nonland_stays_visible_to_the_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top},
+        inspect::zone_of,
+        play::attack_with,
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Goblin Guide", "Gray Ogre"]);
+    let guide = s.force_permanent_on_battlefield(0, "Goblin Guide");
+    clear_summoning_sickness(&mut s, guide);
+    let card = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+    let ogre = s.game().state[card].definition_id.0;
+    let before = Observation::for_player(s.game(), PlayerId(0));
+    assert!(before.opponent.known_library.is_empty());
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, guide);
+    settle_attack(&mut s);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, card)),
+        Some(ZoneType::Library)
+    );
+    let attacker = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(attacker.opponent.known_library.get(&0), Some(&ogre));
+}
+
 fn settle_attack(s: &mut crate::support::game::Scenario) {
     crate::support::play::resolve_everything(s);
 }
