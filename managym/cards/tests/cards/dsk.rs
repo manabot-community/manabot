@@ -1888,8 +1888,7 @@ fn kaito_bane_of_nightmares_emblem_gives_ninjas_plus_one() {
 }
 
 /// CR 702.49a: Kaito, a planeswalker card, ninjutsus in tapped and attacking
-/// the returned attacker's defender. Containment Priest checks Kaito before
-/// the loyalty counters make him a creature (CR 614.12).
+/// the returned attacker's defender, without an attack trigger.
 #[test]
 fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
     use crate::support::{
@@ -1898,7 +1897,7 @@ fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
         play::{activate_card, attack_with, choose, settle},
     };
     use managym::agent::action::Action;
-    let mut s = combat_priority_setup(&[KAITO, "Serra Angel", "Containment Priest"]);
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel"]);
     let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
     clear_summoning_sickness(&mut s, angel);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -1910,12 +1909,10 @@ fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
     s.game_mut().scenario_refresh_priority().unwrap();
     activate_card(&mut s, kaito, 0);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    s.force_permanent_on_battlefield(1, "Containment Priest");
     settle(&mut s);
     let on_field = s.battlefield_permanents_named(0, KAITO);
     assert_eq!(on_field.len(), 1);
     assert!(tapped(&s, on_field[0]));
-    assert!(s.game().characteristics(on_field[0]).is_creature());
     assert_eq!(
         s.game()
             .state
@@ -1926,6 +1923,33 @@ fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
         defender
     );
     assert!(counters_of(&s, on_field[0], CounterKind::Loyalty) > 0);
+}
+
+/// CR 306.5b, 614.12, 616.1f, 616.2: once his loyalty counters are applied,
+/// Kaito would enter as a creature, so Containment Priest applies to him.
+#[test]
+fn containment_priest_exiles_a_ninjutsued_kaito() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{activate_card, attack_with, choose, settle},
+    };
+    use managym::agent::action::Action;
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel", "Containment Priest"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, kaito, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    s.force_permanent_on_battlefield(1, "Containment Priest");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, KAITO).is_empty());
+    assert_eq!(zone_of(&s, kaito), Some(ZoneType::Exile));
 }
 
 /// Kaito's 0 ability asks whether each opponent lost life this turn, not what
