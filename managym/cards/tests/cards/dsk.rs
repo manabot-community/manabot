@@ -1888,7 +1888,8 @@ fn kaito_bane_of_nightmares_emblem_gives_ninjas_plus_one() {
 }
 
 /// CR 702.49a: Kaito, a planeswalker card, ninjutsus in tapped and attacking
-/// the returned attacker's defender, without an attack trigger.
+/// the returned attacker's defender. Containment Priest checks Kaito before
+/// the loyalty counters make him a creature (CR 614.12).
 #[test]
 fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
     use crate::support::{
@@ -1897,7 +1898,7 @@ fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
         play::{activate_card, attack_with, choose, settle},
     };
     use managym::agent::action::Action;
-    let mut s = combat_priority_setup(&[KAITO, "Serra Angel"]);
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel", "Containment Priest"]);
     let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
     clear_summoning_sickness(&mut s, angel);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -1909,10 +1910,12 @@ fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
     s.game_mut().scenario_refresh_priority().unwrap();
     activate_card(&mut s, kaito, 0);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    s.force_permanent_on_battlefield(1, "Containment Priest");
     settle(&mut s);
     let on_field = s.battlefield_permanents_named(0, KAITO);
     assert_eq!(on_field.len(), 1);
     assert!(tapped(&s, on_field[0]));
+    assert!(s.game().characteristics(on_field[0]).is_creature());
     assert_eq!(
         s.game()
             .state

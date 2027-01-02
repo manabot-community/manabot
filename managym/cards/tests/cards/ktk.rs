@@ -388,6 +388,37 @@ fn deflecting_palm_turns_a_burn_spell_back_on_its_controller() {
 }
 
 #[test]
+fn deflecting_palm_returns_inkmoth_nexus_damage_without_infect() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::card_of,
+        play::{activate, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&[PALM, "Inkmoth Nexus"]);
+    s.game_mut().scenario_set_life(PlayerId(0), 16);
+    let nexus = s.force_permanent_on_battlefield(0, "Inkmoth Nexus");
+    clear_summoning_sickness(&mut s, nexus);
+    set_counters(&mut s, nexus, CounterKind::PlusOnePlusOne, 9);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, nexus, 0);
+    resolve_top(&mut s);
+    let source = card_of(&s, nexus);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, nexus);
+    respond(&mut s, 1, PALM);
+    choose_source(&mut s, source);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+
+    s.assert_life(0, 6);
+    s.assert_life(1, 20);
+    for player in &s.game().state.players {
+        assert_eq!(player.counters.get(CounterKind::Poison), 0);
+    }
+}
+
+#[test]
 fn deflecting_palm_prevents_damage_to_you_but_not_your_blocker() {
     use crate::support::{
         inspect::permanent,

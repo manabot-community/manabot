@@ -83,26 +83,34 @@ fn dualcaster_mage_copies_a_spell_on_the_stack() {
 fn comeuppance_prevents_combat_damage_and_deals_it_to_the_attacking_creature() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
-        inspect::{card_of, zone_of},
-        play::{attack_with, cast, settle, spend_colorless},
+        inspect::{card_of, permanent, zone_of},
+        play::{attack_with_group, cast, settle, spend_colorless},
     };
     use managym::{flow::turn::StepKind, state::zone::ZoneType};
 
-    let mut s = five_color_setup(&["Comeuppance", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let card = card_of(&s, ogre);
-    clear_summoning_sickness(&mut s, ogre);
+    let mut s = five_color_setup(&["Comeuppance", "Llanowar Elves", "Gray Ogre"]);
+    let attackers = ["Llanowar Elves", "Gray Ogre"].map(|name| {
+        let attacker = s.force_permanent_on_battlefield(1, name);
+        clear_summoning_sickness(&mut s, attacker);
+        attacker
+    });
+    let cards = attackers.map(|id| card_of(&s, id));
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    attack_with(&mut s, ogre);
+    attack_with_group(&mut s, &attackers);
     s.pass_priority();
     s.set_player_mana_pool(0, "3W");
     cast(&mut s, "Comeuppance");
     spend_colorless(&mut s);
     settle(&mut s);
+    for id in attackers {
+        assert_eq!(permanent(&s, id).damage, 0, "no damage on resolution");
+    }
     s.advance_to_active_step(1, StepKind::EndOfCombat);
     s.assert_life(0, 20);
     s.assert_life(1, 20);
-    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
 }
 
 /// Preventing damage can't happen while damage can't be prevented (CR

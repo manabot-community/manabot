@@ -3181,6 +3181,28 @@ fn ojer_axonil_floor_spares_own_face_foreign_sources_and_creatures() {
     );
 }
 
+#[test]
+fn ojer_axonil_raises_only_the_opponents_share_of_end_the_festivities() {
+    use crate::support::inspect::permanent;
+
+    let mut s = five_color_setup(&[
+        OJER,
+        "End the Festivities",
+        "Gray Ogre",
+        "Chandra, Flameshaper",
+    ]);
+    s.force_permanent_on_battlefield(0, OJER);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let chandra = s.force_permanent_on_battlefield(1, "Chandra, Flameshaper");
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 5);
+    cast(&mut s, "End the Festivities");
+    settle(&mut s);
+
+    s.assert_life(1, 16);
+    assert_eq!(permanent(&s, ogre).damage, 1);
+    assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 4);
+}
+
 /// "A red source": black noncombat damage is neither raised to Ojer's power
 /// nor counted by the Temple, and the count (as projected to the viewer)
 /// clears at the turn rollover (CR 120.2, CR 614.1a).

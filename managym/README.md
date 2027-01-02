@@ -1108,7 +1108,7 @@ A clean census prints output like:
 ```text
 index: 236 columns (4307 questions) since 2021-01-01
 required: 70 (tested 66, blocked 1, out-of-scope 3)
-candidates: 971, rows 76 (895 unmined)
+candidates: 974, rows 86 (888 unmined)
 overlays: superseded 1, disagreement 0, ignored divergences 0
 superseded: tested 1, blocked 0, out-of-scope 0
 missing ledger rows: 0
