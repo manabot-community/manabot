@@ -732,6 +732,9 @@ pub struct FrameResults {
     pub chosen: Option<ObjectId>,
     /// The Army the scope's latest amass chose (CR 701.47c).
     pub amassed: Option<ObjectId>,
+    /// `Effect::ExileFaceDownPiles` progress: the cards each finished batch
+    /// left in exile (CR 400.7, 608.2c), `None` before its first batch.
+    pub exile_piles: Option<Vec<Vec<ObjectId>>>,
 }
 
 /// Retained progress of a resolving spell or ability.

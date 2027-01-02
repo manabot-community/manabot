@@ -5676,6 +5676,41 @@ mod bro_spells {
         }
     }
 
+    /// CR 608.2c: the two piles are separate exile batches, so Laelia's
+    /// "one or more cards are put into exile from your library" fires once per
+    /// batch (two counters), not once for the whole spell or once per card.
+    #[test]
+    fn hostile_negotiations_triggers_laelia_once_per_pile() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Hostile Negotiations", "Laelia, the Blade Reforged"]);
+        auto(&mut s);
+        let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
+        cast(&mut s, "Hostile Negotiations");
+        crate::support::play::resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 0);
+        drain(&mut s);
+        assert_eq!(counters_of(&s, laelia, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Both pile choices announce their own stage to the choosing seat.
+    #[test]
+    fn hostile_negotiations_pile_choices_carry_their_stage() {
+        let mut s = five_color_setup(&["Hostile Negotiations"]);
+        auto(&mut s);
+        cast(&mut s, "Hostile Negotiations");
+        crate::support::play::resolve_top(&mut s);
+        let stage = |s: &crate::support::game::Scenario, seat: usize| {
+            s.game()
+                .decision_context(PlayerId(seat))
+                .map(|context| context.stage)
+        };
+        assert_eq!(stage(&s, 0).as_deref(), Some("turn_pile_face_up"));
+        choose_mode(&mut s, 0);
+        assert_eq!(stage(&s, 1).as_deref(), Some("choose_pile"));
+    }
+
     #[test]
     fn hostile_negotiations_teaches_the_opponent_only_the_turned_up_pile() {
         let mut s = five_color_setup(&["Hostile Negotiations"]);

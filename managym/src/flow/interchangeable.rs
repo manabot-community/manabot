@@ -1765,6 +1765,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             counters_put_on: _,
             chosen,
             amassed,
+            exile_piles,
         } = frame.results();
 
         self.mark_opt_attack_target(*attacked);
@@ -1830,6 +1831,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             self.mark_object(object);
         }
         self.mark_opt_object(*amassed);
+        for &object in exile_piles.iter().flatten().flatten() {
+            self.mark_object(object);
+        }
         for ResolutionTarget {
             target,
             clause: _,

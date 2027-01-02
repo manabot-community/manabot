@@ -6810,13 +6810,10 @@ pub enum Effect {
     /// controller turns one pile face up, then an opponent chooses a pile for
     /// the controller's hand (CR 700.3); the other goes to their graveyard.
     ///
-    /// Resolution expands the authored form into the two batches followed by
-    /// the pile choice (`separated`), which reads the first pile from the
-    /// remembered objects and the second from the latest `Move`.
+    /// Resolution runs the verb once per batch and once more for the pile
+    /// choice, carrying the settled piles in the scope's `exile_piles`.
     ExileFaceDownPiles {
         per_pile: usize,
-        #[serde(default, skip_serializing_if = "crate::is_zero")]
-        separated: bool,
     },
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.

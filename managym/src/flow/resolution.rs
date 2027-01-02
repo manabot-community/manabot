@@ -8050,12 +8050,36 @@ impl Game {
                     outcome: PileOutcome::SacrificeChosen,
                 })
             }
-            Effect::ExileFaceDownPiles {
-                per_pile,
-                separated: false,
-            } => {
+            Effect::ExileFaceDownPiles { per_pile } => {
                 // CR 608.2c: two sequential exile batches, each looked at by
-                // the controller; the first pile is remembered between them.
+                // the controller. Each entry banks the cards its predecessor
+                // left in exile (CR 400.7), then runs the next batch.
+                let mut piles = frame.results().exile_piles.clone();
+                if let Some(piles) = &mut piles {
+                    let settled = frame
+                        .results()
+                        .moved
+                        .iter()
+                        .copied()
+                        .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Exile))
+                        .collect();
+                    piles.push(settled);
+                }
+                if let Some([first, second]) = piles.as_deref() {
+                    let owner = frame.actor;
+                    let (face_up, second) = (first.clone(), second.clone());
+                    let looked = face_up.iter().chain(&second).copied().collect();
+                    frame.results_mut().exile_piles = None;
+                    return Some(Ok(Decision::ChoosePile {
+                        player: owner,
+                        owner,
+                        looked,
+                        face_up,
+                        public: false,
+                        outcome: PileOutcome::ExileTurnFaceUp,
+                    }));
+                }
+                frame.results_mut().exile_piles = Some(piles.unwrap_or_default());
                 let pile = || {
                     let mut exile = Effect::move_to(
                         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(*per_pile as i32))),
@@ -8066,47 +8090,18 @@ impl Game {
                     }
                     exile
                 };
-                let look = || Effect::MayLookAtWhileExiled {
+                let program = frame.program.edit();
+                program.push_front(Effect::ExileFaceDownPiles {
+                    per_pile: *per_pile,
+                });
+                program.push_front(Effect::MayLookAtWhileExiled {
                     what: ObjectSelector::Moved,
                     viewer: ExileViewer::SourceController,
                     condition: None,
                     until: Default::default(),
-                };
-                let program = frame.program.edit();
-                program.push_front(Effect::ExileFaceDownPiles {
-                    per_pile: *per_pile,
-                    separated: true,
                 });
-                program.push_front(look());
-                program.push_front(pile());
-                program.push_front(Effect::Remember {
-                    what: ObjectSelector::Moved,
-                });
-                program.push_front(look());
                 program.push_front(pile());
                 None
-            }
-            Effect::ExileFaceDownPiles {
-                separated: true, ..
-            } => {
-                let owner = frame.actor;
-                let second = frame.results().moved.clone();
-                let face_up: Vec<_> = frame
-                    .scope()
-                    .remembered
-                    .iter()
-                    .map(|binding| binding.object)
-                    .filter(|object| !second.contains(object))
-                    .collect();
-                let looked: Vec<_> = face_up.iter().chain(&second).copied().collect();
-                Some(Decision::ChoosePile {
-                    player: owner,
-                    owner,
-                    looked,
-                    face_up,
-                    public: false,
-                    outcome: PileOutcome::ExileTurnFaceUp,
-                })
             }
             Effect::SeparatePiles {
                 look,

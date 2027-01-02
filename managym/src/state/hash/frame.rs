@@ -154,6 +154,9 @@ struct CanonicalFrame<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     amassed: &'a Option<ObjectId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    exile_piles: &'a Option<Vec<Vec<ObjectId>>>,
     #[serde(flatten)]
     targets: &'a FrameTargets,
     #[serde(rename = "context_target")]
@@ -403,6 +406,7 @@ impl Serialize for FrameRef<'_> {
             chosen: &results.chosen,
             created: &scope.created,
             amassed: &results.amassed,
+            exile_piles: &results.exile_piles,
             targets: &self.targets,
             context: &env.context,
             attached: &env.attached,
