@@ -377,3 +377,34 @@ Supplementary benchmark,python --layers policy-viewers exercises both viewers an
 
 Initial setup misses were corrected by removing a free cast from Flames and paying both Wishes in red with explicit second hand identity. Ray follows grouped payment choices at 64. cargo fmt --all -- --check and git diff --check clean.
 
+
+## engine-measure at d324ea54d
+
+This disposition supersedes the speculative optimization list above. Wish remains a separate correctness blocker. No changes to engine or tracked fixtures in this step.
+
+Reused and rechecked the isolated 0d8c52757 baseline and candidate above with `cd .lf/scratch/perf && uv run --no-project --offline python compare.py`. The comparison strips only timing and checks all remaining JSON, including the three search digests. Sampled the uninstrumented candidate examples separately with `sample PID 12 1` under both locks, one build job as required on mini-heart. Both profiled executions reproduced the same non-timing output. Do not use profiled wall time for comparisons.
+
+- In perf/steps.sample the largest engine leaf was Observation::permanent_data (193 samples), alongside memmove (191), priority_actions (40) and evaluate_board (32).
+- In perf/search.sample the first 12 seconds showed memmove (481), priority_actions (325), evaluate_board (192), advance_event_batch (182) and perform_state_based_batch (145). Counts are leaf samples, not independent estimates of whole-game cost.
+- No separately visible queue reader or choose_value_scope hotspot. Inlining limits attribution. The +0.068% steps and −0.128% search instruction differences do not justify changing all FrameResults, adding an Arc, caching reader flags or rewriting layers. Do not plan these on size alone.
+
+### Matched pick counts
+
+Ran `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- --sizes 4,8,16,32,64 --layers step:resolve,step:choice,observe otj-carnage ray-stun` and repeated with `--allocations`. perf/control-{timed,alloc}.jsonl match digest 851cd789454283dfaf7632205aa011a0bfdfe588b7d5153bfbdd8b1b415ffd8a. Pitiless Carnage also makes N picks, with different final effects and no energy payment. Its 5/9/17/33/65-step batch took 67/115/256/779/2257 µs vs Ray 79/132/297/837/2744 µs. Both grow faster than linearly, including allocated bytes (2.03 → 7.10 MB vs 2.49 → 8.86 MB from 32 to 64). The difference is not a measurement of tapped vector clones.
+
+### Slice 1 — Eliminate repeated slot scans in large tapped frames
+
+**Evidence.** perf/probe.sh builds a temporary copy of the release benchmark, repeats the timed resolve-batch operation 900 times on identical forks so setup and digest sampling have little weight, and removes its source. Each Env::step still returns a complete observation. At 64 picks, perf/ray-stun.sample places 165/2068 main-thread samples (8.0%) in Projection::reference_slot, including 130 beneath project_frame → objects → reference. The same leaf takes 23/1267 (1.8%) in perf/otj-carnage.sample. The stock Ray profile (perf/ray.sample, 160 repetitions of size 64 including setup) agrees at 130/1798. These are sampled shares, not predicted speedups.
+
+**Hypothesis and deletion.** In managym/src/agent/effect_execution.rs:576,2625 the new TAPPED list sends N visible references through a growing Vec::position on every projected frame across N picks. Even one list of 64 distinct references costs 2,016 prior-entry comparisons per projection. Remove those repeated prefix searches on large lists. Try a lazy per-Projection lookup keyed by the full VisibleReference, seeded in first-seen order when a large list arrives. Keep the ordered Vec as the output and short-list path, preserve one-based slots and exact equality including concealed, definition-only and player references. Never iterate a map to emit fields. No cross-view cache, changes to retained facts, or card-name branches. Reject the change if indexing costs erase the gain.
+
+**Focused check.** Exercise repeated and distinct references before and after the transition, including equal concealed views, distinct live appearances with the same definition, parent and child frames. Compare exact ordered tokens, slots, text and both policy layouts for actor and waiting seat, sampled forks and replay. Repeat the matched benchmark and allocations above, the original seven-board digest and uninstrumented steps/search. Require repeatable improvement in Ray at 32/64 with lower slot attribution, no small-board penalty or new allocation on short lists, unchanged digests, complete offers, observations, skip_trivial and debug assertions. Keep the 65-amount grouped choice.
+
+### engine-performance follow-ups outside this batch
+
+Record here under the no-additional-Work brief. Reproduce shared permanent projection and selection costs with the matched Carnage control above (permanent_data 282 Ray and 195 Carnage leaf samples). Any future reduction must retain all ordered picks, observations and the control digest. No evidence to target frame clones here. For priority, perf/probe.sh took 101 samples per size on the same 4/8/16 creature and planeswalker recipe, removing only Searing Blaze from hand in the control. Medians with Blaze 4.50/7.13/22.58 µs, without 3.29/5.88/21.63 µs (perf/blaze.out and without.out). The bend persists without the spell. Profile the loyalty board independently before proposing a shared change and preserve every activation and dependent target. No Blaze slice.
+
+## engine-implement at dc9cbd5f0 — advance
+
+- Wish blocker resolved in dc9cbd5f0. Live policy nodes for offered outside-game casts and lands precede aggregate counts. Final debug managym-engine --lib filters input_wish_projects and suppression_ray_tapped_this_way passed (2/2), both viewers/layouts, two permissions for Opt, Forest and both Boggart Trawler faces, one remaining after Forest. cargo fmt -p managym-engine -- --check and git diff --check clean. Release benchmark,python bench_states --sizes 4,8,16 --layers policy-viewers wish-routes now passes (51.42/74.54/135.54 µs, perf/wish-fixed.jsonl, c0352725c10e029899f17bc6d7cc4862f6e7de85c1b3be6af4078082a47b3287).
+- Slice 1 rejected and reverted. On mini-heart under both locks, d324ea54d vs lazy FastHashMap<VisibleReference, usize> seeded at list length 32, alternating three runs per binary (perf/test-index.sh, measure-index.py, before/index.times and .alloc). Matched non-timing outputs and 851cd789454283dfaf7632205aa011a0bfdfe588b7d5153bfbdd8b1b415ffd8a. Ray resolve-batch medians 32 picks 744→749 µs, 64 picks 2482→2371 µs with third pair 2395→2448. Allocated bytes unchanged through 16, 2494334→2668046 at 32 and 8862968→9664608 at 64. Failed repeatable improvement criterion. No optimized build retained for steps/search or seven-board confirmation. Shared follow-ups above stand. No further planned implementation.

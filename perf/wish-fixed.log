@@ -1,0 +1,10 @@
+   Compiling pyo3-build-config v0.22.6
+   Compiling pyo3-ffi v0.22.6
+   Compiling pyo3-macros-backend v0.22.6
+   Compiling pyo3 v0.22.6
+   Compiling pyo3-macros v0.22.6
+   Compiling managym-engine v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/src)
+   Compiling managym v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym)
+   Compiling managym-test-support v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/5cab2c-mtgo-modern-4/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 2m 50s
+     Running `managym/target/release/examples/bench_states --sizes 4,8,16 --layers policy-viewers wish-routes`
