@@ -7970,6 +7970,84 @@ fn suppression_ray_stuns_only_creatures_it_tapped() {
     assert_eq!(energy_of(&s, 0), 0);
 }
 
+/// Suppression Ray (XMage `SuppressionRayTest`): paying 2 of 3 {E} against
+/// three fresh and one tapped creature offers only the fresh ones, lets two be
+/// stunned, and keeps the unpaid energy and the caster's own creature clean.
+#[test]
+fn suppression_ray_multi_pick_offers_only_fresh_creatures_and_keeps_change() {
+    let mut s = five_color_setup(&["Suppression Ray", "Gray Ogre"]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, 3);
+    let fresh: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+        .collect();
+    let spent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[spent].as_mut().unwrap().tap();
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3WW");
+    let card = force_new_card_in_hand(&mut s, 0, "Suppression Ray");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    s.step_action(2);
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offered, 3, "the already-tapped creature is not offered");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    let stunned = fresh
+        .iter()
+        .filter(|&&p| counters_of(&s, p, CounterKind::Stun) == 1)
+        .count();
+    assert_eq!(stunned, 2);
+    assert_eq!(counters_of(&s, spent, CounterKind::Stun), 0);
+    assert_eq!(counters_of(&s, own, CounterKind::Stun), 0);
+    assert!(!tapped(&s, own));
+    assert_eq!(energy_of(&s, 0), 1);
+}
+
+/// Paying no {E} still taps every creature but stuns none.
+#[test]
+fn suppression_ray_with_no_energy_paid_taps_without_stunning() {
+    let mut s = five_color_setup(&["Suppression Ray", "Gray Ogre"]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, 2);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3WW");
+    let card = force_new_card_in_hand(&mut s, 0, "Suppression Ray");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    s.step_action(0);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 0);
+    assert_eq!(energy_of(&s, 0), 2);
+}
+
+/// Orderly Plaza (CR 712.11a) is played as a land and enters tapped.
+#[test]
+fn orderly_plaza_is_played_from_the_back_face_and_enters_tapped() {
+    let mut s = five_color_setup(&["Suppression Ray"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Suppression Ray");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
+    );
+    let plaza = permanent_named(&s, "Orderly Plaza");
+    assert!(tapped(&s, plaza));
+}
+
 /// Devourer of Destiny's cast trigger resolves before the spell does: the
 /// permanent is exiled while Devourer is still on the stack, and the trigger
 /// still resolves if Devourer is countered in response.
