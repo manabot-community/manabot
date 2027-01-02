@@ -324,6 +324,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     postcombat_mains: 1,
     flipped_coin: true,
     plays_outside_hand: 1,
+    plays_from_exile: 1,
     cards_left_graveyard: 1,
     cards_put_into_exile: 1,
     tokens_created: 1,
@@ -608,7 +609,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, NontokenCreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, SpellsCastFromHand, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
-        NoncombatDamageTaken, PlaysOutsideHand,
+        NoncombatDamageTaken, PlaysOutsideHand, PlaysFromExile,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
         PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
         FaceDownPermanentsEntered, PermanentsTurnedFaceUp, ArtifactsDied,
@@ -681,7 +682,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         This,
         Matching { players: Some(Actor::You), whose, permanents: Some(predicate()), another: true },
     );
-    witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat, TriggeringPlayer, AffectedPlayer, TargetClause(0));
+    witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat, TriggeringPlayer, AffectedPlayer, TargetClause(0), TargetController);
     witnesses!(out, StackAbilityKind; Activated, Triggered);
     register_rules(
         out,
@@ -1012,6 +1013,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CantActivate(predicate()),
         CantDrawMoreThan(1),
         ExtraLoyaltyActivations(2),
+        LoyaltyActivationsPerTurn { planeswalkers: predicate(), count: 2 },
         AttackTax(ManaCost::parse("{2}")),
         OpponentEffectsCantCauseDiscard,
         OpponentEffectsCantCauseSacrifice,
@@ -1283,7 +1285,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     // Frame completion projects only these operation events.
-    register_rules(out, &GameEvent::Scried { player });
+    register_rules(out, &GameEvent::Scried { player, bottom: 0 });
     register_rules(out, &GameEvent::Proliferated { player });
     register_rules(out, &GameEvent::FacedDilemma { player });
     register_rules(out, &GameEvent::Surveilled { player });
@@ -1386,6 +1388,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &TriggerCondition::BecomesClassLevel(2));
+    register_rules(out, &TriggerCondition::ScryToBottom { who: Actor::You });
     register_rules(
         out,
         &TriggerCondition::LastCounterRemoved {

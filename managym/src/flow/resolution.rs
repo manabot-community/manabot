@@ -620,10 +620,28 @@ impl<'a> GameValueEnv<'a> {
                     exact_mana_value,
                     max_toughness,
                     min_power,
+                    same_name_as_target,
                     could_produce,
                 } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
+                // CR 201.2a, 608.2b: the name of the still-present target.
+                let target_permanent = match frame.and_then(|f| game.present_primary_target(f)) {
+                    Some(Target::Permanent(id)) => Some(id),
+                    _ => None,
+                };
+                let target_name = if *same_name_as_target {
+                    let Some(id) = target_permanent else {
+                        return Some(());
+                    };
+                    let name = game.layer_view(id).name;
+                    if name == NameId::EMPTY {
+                        return Some(());
+                    }
+                    Some(name)
+                } else {
+                    None
+                };
                 let seats = match bound {
                     None => [true; 2],
                     Some(BoundController::TriggeringPlayer) => {
@@ -656,6 +674,13 @@ impl<'a> GameValueEnv<'a> {
                     }
                     Some(BoundController::AffectedPlayer) => {
                         [PlayerId(0), PlayerId(1)].map(|seat| self.affected_player == Some(seat))
+                    }
+                    Some(BoundController::TargetController) => {
+                        let mut seats = [false; 2];
+                        if let Some(id) = target_permanent {
+                            seats[game.live_permanent(id).controller.0] = true;
+                        }
+                        seats
                     }
                     Some(BoundController::DamagedBySourceInCombat) => {
                         let mut seats = [false; 2];
@@ -724,6 +749,7 @@ impl<'a> GameValueEnv<'a> {
                             game.permanent_mana_value(id)
                         }) && toughness.is_none_or(|limit| view.toughness <= limit)
                             && power.is_none_or(|limit| view.power >= limit)
+                            && target_name.is_none_or(|name| view.name == name)
                             && could_produce.is_none_or(|color| {
                                 game.permanent_producible_mana_types_on(board, [id])
                                     .contains(color as usize)
@@ -1291,6 +1317,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::TriggeringAmount => frame.env.triggering_amount,
             EffectValue::TriggeringSpellModes => i32::from(frame.env.triggering_modes),
             EffectValue::ExcessDamage => frame.results().excess_damage,
+            EffectValue::DamageDealtThisWay => frame.results().damage_dealt,
             EffectValue::LifeLostThisWay => frame.results().life_lost,
             EffectValue::CardsDrawnThisWay => frame.results().cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.results().counters_removed,
@@ -6533,6 +6560,7 @@ impl Game {
                 frame.results_mut().damaged.clear();
                 frame.results_mut().damaged_players = [false; 2];
                 frame.results_mut().excess_damage = 0;
+                frame.results_mut().damage_dealt = 0;
                 let damage = |source, affected, amount| ProposedEvent::Damage {
                     source,
                     target: match affected {
@@ -6658,6 +6686,7 @@ impl Game {
             Effect::Fight { first, second } => {
                 // Both exact creatures must still be present (CR 701.14b).
                 frame.results_mut().excess_damage = 0;
+                frame.results_mut().damage_dealt = 0;
                 frame.results_mut().damaged.clear();
                 frame.results_mut().damaged_players = [false; 2];
                 let fighter = |what| {
@@ -6694,7 +6723,11 @@ impl Game {
                 ));
                 None
             }
-            Effect::ShuffleIntoLibrary { player, what } => {
+            Effect::ShuffleIntoLibrary {
+                player,
+                what,
+                into_owners_libraries,
+            } => {
                 let players: Vec<PlayerId> = self.selected_players(player, frame).collect();
                 if players.is_empty() {
                     return None;
@@ -6717,6 +6750,18 @@ impl Game {
                     objects.extend(self.select(what, frame));
                 }
                 frame.actor = controller;
+                let players = if *into_owners_libraries {
+                    let active = self.active_player();
+                    let mut owners: Vec<PlayerId> = objects
+                        .iter()
+                        .filter_map(|&object| self.object_owner(object))
+                        .collect();
+                    owners.sort_by_key(|&owner| owner != active);
+                    owners.dedup();
+                    owners
+                } else {
+                    players
+                };
                 let events = objects.into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });
@@ -7590,6 +7635,7 @@ impl Game {
                 player,
                 count,
                 filter,
+                draw_for_hand_exiled,
             } => {
                 self.selected_player(player, frame)?;
                 let names = default_content_pack().name_candidates();
@@ -7600,6 +7646,7 @@ impl Game {
                     after: super::decision::AfterNaming::Exile {
                         player: player.clone(),
                         count: *count,
+                        draw_for_hand_exiled: *draw_for_hand_exiled,
                     },
                 })
             }
@@ -7607,6 +7654,7 @@ impl Game {
                 name,
                 player,
                 count,
+                draw_for_hand_exiled,
             } => {
                 let player = self.selected_player(player, frame)?;
                 self.search_and_exile_named(
@@ -7615,7 +7663,7 @@ impl Game {
                     Some(name.clone()),
                     *count,
                     count.is_none(),
-                    false,
+                    *draw_for_hand_exiled,
                 )
             }
             Effect::SearchAndExileNamed {
@@ -7988,7 +8036,7 @@ impl Game {
                     return None;
                 }
                 let player = frame.actor;
-                frame.complete_with_event(GameEvent::Scried { player });
+                frame.complete_with_event(GameEvent::Scried { player, bottom: 0 });
                 let remaining = self.library_top_objects(player, count as usize);
                 if remaining.is_empty() {
                     self.record_public_choice(
@@ -8062,6 +8110,50 @@ impl Game {
                     public: true,
                     outcome: PileOutcome::SacrificeChosen,
                 })
+            }
+            Effect::ExileFaceDownPiles { per_pile } => {
+                // CR 608.2c, 400.7: each batch finishes before the next starts.
+                // Only cards that arrived in exile belong to the pile.
+                let owner = frame.actor;
+                let results = frame.results_mut();
+                if let Some(mut piles) = results.exile_piles.take() {
+                    let settled = results.moved.iter().copied().filter(|&object| {
+                        self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+                    });
+                    if let Some(first) = piles.pop() {
+                        return Some(Ok(Decision::ChoosePile {
+                            player: owner,
+                            owner,
+                            looked: first.iter().copied().chain(settled).collect(),
+                            face_up: first,
+                            public: false,
+                            outcome: PileOutcome::ExileTurnFaceUp,
+                        }));
+                    }
+                    results.exile_piles = Some(vec![settled.collect()]);
+                } else {
+                    results.exile_piles = Some(Vec::new());
+                }
+
+                let mut exile = Effect::move_to(
+                    ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(*per_pile as i32))),
+                    ZoneType::Exile,
+                );
+                if let Effect::Move { face_down, .. } = &mut exile {
+                    *face_down = true;
+                }
+                let program = frame.program.edit();
+                program.push_front(Effect::ExileFaceDownPiles {
+                    per_pile: *per_pile,
+                });
+                program.push_front(Effect::MayLookAtWhileExiled {
+                    what: ObjectSelector::Moved,
+                    viewer: ExileViewer::SourceController,
+                    condition: None,
+                    until: Default::default(),
+                });
+                program.push_front(exile);
+                None
             }
             Effect::SeparatePiles {
                 look,
@@ -9045,6 +9137,13 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.actor, count)
             }
+            ObjectSelector::LibraryBottom(count) => {
+                let count = self.effect_value(count, frame).max(0) as usize;
+                self.library_from_top(frame.actor)
+                    .rev()
+                    .take(count)
+                    .collect()
+            }
             ObjectSelector::LibraryTopOf { player, count } => {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.selected_player(player, frame)
@@ -9155,12 +9254,17 @@ impl Game {
             .into_iter()
             .flatten()
             .filter_map(|slot| self.present_target_object(slot.target));
+        let selected = match except {
+            Some(Except::Selected) => frame.scope().selected.as_slice(),
+            _ => &[],
+        };
         let kin = match except {
             Some(Except::SelectedAndKin) => self.selected_and_kin(&frame.scope().selected),
             _ => Vec::new(),
         };
         one.into_iter()
             .chain(kin)
+            .chain(selected.iter().copied())
             .chain(source)
             .chain(targets)
             .chain(list.iter().copied())

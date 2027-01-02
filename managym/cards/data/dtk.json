@@ -144,6 +144,61 @@
     "text_box": "Choose two —\n• Prevent all damage target instant or sorcery spell would deal this turn.\n• Target player sacrifices an enchantment of their choice.\n• Put a +1/+1 counter on target creature.\n• Target creature you control fights target creature you don't control."
   },
   {
+    "key": "dtk.epic_confrontation",
+    "scryfall_id": "f587436e-51ff-4c9c-a6ce-e2768844a71a",
+    "name": "Epic Confrontation",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 1, "toughness": 2}},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Remember", "what": "Target"}
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Remembered"},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "Fight", "first": "Remembered", "second": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature you control gets +1/+2 until end of turn. It fights target creature you don't control. (Each deals damage equal to its power to the other.)"
+  },
+  {
     "key": "dtk.impact_tremors",
     "scryfall_id": "56fb4035-197b-4d28-9bf7-bb62c304067e",
     "name": "Impact Tremors",

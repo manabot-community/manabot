@@ -404,6 +404,7 @@ fn player_history(
     count!(EndSteps, end_steps);
     count!(PostcombatMains, postcombat_mains);
     count!(PlaysOutsideHand);
+    count!(PlaysFromExile);
     count!(CardsLeftGraveyard);
     count!(CardsPutIntoExile);
     count!(TokensCreated);

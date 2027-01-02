@@ -625,6 +625,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         automatic: true,
         tap_source: true,
         chosen: None,
+        repeat_outputs: None,
         limited: false,
         source_departure: None,
         counter_cost: None,
@@ -3017,6 +3018,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Tarnished Citadel",
             "The Great Henge",
             "Twitching Doll",
+            "Underground River",
         ]
     );
 }
@@ -3574,6 +3576,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         automatic: false,
         tap_source: true,
         chosen: None,
+        repeat_outputs: None,
         limited: false,
         source_departure: None,
         counter_cost: None,

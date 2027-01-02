@@ -567,5 +567,27 @@
       }
     ],
     "text_box": "Instant and sorcery spells you cast have storm."
+  },
+  {
+    "key": "emblem.saheeli_filigree_master",
+    "label": "Emblem — Saheeli, Filigree Master",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "card_types_any": ["Artifact"]}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "predicate": {"card_type": "Artifact"}, "origin": "Any"},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Artifact creatures you control get +1/+1.\nArtifact spells you cast cost {1} less to cast."
   }
 ]

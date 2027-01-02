@@ -1448,6 +1448,22 @@ impl Game {
             Some(Decision::ChoosePile {
                 looked,
                 face_up,
+                outcome: super::decision::PileOutcome::ExileTurnFaceUp,
+                ..
+            }) => {
+                let pile = ["first", "second"].get(mode)?;
+                let names = super::decision::pile_members(looked, face_up, mode)
+                    .map(|object| self.observed_object_name(object))
+                    .collect::<Vec<_>>();
+                Some(if names.is_empty() {
+                    format!("Turn empty {pile} pile face up")
+                } else {
+                    format!("Turn {pile} pile face up ({})", names.join(", "))
+                })
+            }
+            Some(Decision::ChoosePile {
+                looked,
+                face_up,
                 public: true,
                 ..
             }) => {

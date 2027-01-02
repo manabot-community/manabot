@@ -72,8 +72,8 @@ use crate::{
     },
     state::{
         ability::{
-            DelayedEvent, Effect, EffectValue, ManaTypeSource, ObjectSelector, PaymentCost,
-            PlayerSelector,
+            ContextMask, DelayedEvent, Effect, EffectValue, ManaTypeSource, ObjectSelector,
+            PaymentCost, PlayerSelector,
         },
         card::{
             fixed_tap, mana_output_choices, ActivatedAbilityDefinition, ActivationZone,
@@ -99,6 +99,12 @@ impl ManaProduction {
         matches!(self, Self::Output { then, tapped, .. }
             if then.is_empty() && tapped.as_ref().is_none_or(|tap| tap.matched.is_empty()))
     }
+}
+
+fn one_mana_of_type(index: usize) -> Mana {
+    let mut mana = Mana::default();
+    mana.mana[index] = 1;
+    mana
 }
 
 /// The types present in `mana`, restricted or not (CR 106.1b).
@@ -579,6 +585,7 @@ struct SourceClassCache<'a, V, K = u8> {
     candidates: Vec<&'a ChosenCandidates>,
     projection: Option<PurposeProjection>,
     classes: Vec<(usize, K, V)>,
+    land_outputs: Option<&'a LandOutputs>,
 }
 
 impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
@@ -596,6 +603,7 @@ impl<'a, V: Copy, K: Copy + Eq> SourceClassCache<'a, V, K> {
             extra,
             projection: None,
             classes: Vec::new(),
+            land_outputs: None,
         }
     }
 
@@ -1125,6 +1133,9 @@ struct TapOptions {
     need_taps: bool,
 }
 
+/// Each land can supply one of its types once. ChosenCandidates owns the order.
+type LandOutputs = FastHashMap<PermanentId, ManaTypeSet>;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ManaActivation {
     kind: ManaActivationKind,
@@ -1133,6 +1144,7 @@ struct ManaActivation {
     tap_source: bool,
     /// Distinct other permanents the activation taps or sacrifices.
     chosen: Option<ChosenObjects>,
+    repeat_outputs: Option<Arc<LandOutputs>>,
     limited: bool,
     source_departure: Option<How>,
     counter_cost: Option<ManaCounterCost>,
@@ -4298,7 +4310,7 @@ impl Game {
         effect: &Effect,
         frame: &Frame,
         chosen: Option<&ValueChoice>,
-        types: &mut impl FnMut(&ManaTypeSource) -> ManaTypeSet,
+        types: &mut impl FnMut(&ManaTypeSource) -> Option<ManaTypeSet>,
     ) -> Option<Effect> {
         match effect {
             Effect::If {
@@ -4366,7 +4378,7 @@ impl Game {
             Effect::AddManaPerColor { predicate, of } => {
                 let mut output = Mana::default();
                 if let Some(of) = of {
-                    for index in types(of).iter() {
+                    for index in types(of)?.iter() {
                         output.mana[index] = 1;
                     }
                 } else {
@@ -4379,14 +4391,7 @@ impl Game {
                 Some(Effect::add_mana(output))
             }
             Effect::AddManaOfType { of } => {
-                let outputs: Vec<Mana> = types(of)
-                    .iter()
-                    .map(|index| {
-                        let mut mana = Mana::default();
-                        mana.mana[index] = 1;
-                        mana
-                    })
-                    .collect();
+                let outputs: Vec<Mana> = types(of)?.iter().map(one_mana_of_type).collect();
                 Some(match <[Mana; 1]>::try_from(outputs) {
                     Ok([only]) => Effect::add_mana(only),
                     Err(outputs) if outputs.is_empty() => Effect::add_mana(Mana::default()),
@@ -4398,7 +4403,8 @@ impl Game {
     }
 
     /// The types `of` names for the frame's controller as the board stands.
-    fn mana_types(&self, of: &ManaTypeSource, frame: &Frame) -> ManaTypeSet {
+    /// A missing payer is unresolved. A real payer can yield an empty set.
+    fn mana_types(&self, of: &ManaTypeSource, frame: &Frame) -> Option<ManaTypeSet> {
         let mut types = ManaTypeSet::EMPTY;
         match of {
             ManaTypeSource::ColorsAmong(predicate) => {
@@ -4440,8 +4446,13 @@ impl Game {
                     .map(|(id, _)| id);
                 types = self.permanent_producible_mana_types_on(&board, sources);
             }
+            ManaTypeSource::PaidCouldProduce => {
+                let object = frame.env.spent.paid_as(How::Sacrificed).next()?;
+                let id = self.state.permanent_of(object)?;
+                types = self.permanent_producible_mana_types_on(&self.layer_board(), [id]);
+            }
         }
-        types
+        Some(types)
     }
 
     /// CR 106.7: union the outputs reachable from these permanents, ignoring
@@ -4488,7 +4499,7 @@ impl Game {
                             sources.push(other);
                         }
                     }
-                    ManaTypeSet::EMPTY
+                    Some(ManaTypeSet::EMPTY)
                 };
                 for effect in ability.effects.all_effects() {
                     let current = self.mana_output_with(
@@ -5268,42 +5279,77 @@ impl Game {
                     continue;
                 }
                 let chosen = self.mana_cost_choice(&board, player, permanent, ability);
-                let outputs =
-                    if let Some(exile) = chosen.as_ref().filter(|cost| cost.how == How::Exiled) {
-                        // The ordered search commits the exact choice. The supply
-                        // scan only needs distinct possible outputs across payers.
-                        let mut seen = FastHashSet::default();
-                        let outputs: Vec<_> = exile
-                            .candidates
+                let paid = chosen
+                    .as_ref()
+                    .filter(|_| output.context_reads().reads(ContextMask::PAID_COST));
+                let paid_output = paid.is_some();
+                let mut repeat_outputs = None;
+                let outputs = if let (
+                    Some(cost),
+                    Effect::AddManaOfType {
+                        of: ManaTypeSource::PaidCouldProduce,
+                    },
+                ) = (paid, output)
+                {
+                    let mut lands = LandOutputs::with_capacity_and_hasher(
+                        cost.candidates.len(),
+                        Default::default(),
+                    );
+                    let mut union = ManaTypeSet::EMPTY;
+                    let mut empty = false;
+                    for &id in cost.candidates.iter() {
+                        let types = self.permanent_producible_mana_types_on(&board, [id]);
+                        lands.insert(id, types);
+                        union.insert(types);
+                        empty |= types.is_empty();
+                    }
+                    if lands.is_empty() {
+                        continue;
+                    }
+                    // Only single-activation modes can be deduplicated.
+                    repeat_outputs = Some(Arc::new(lands));
+                    Some(
+                        union
                             .iter()
-                            .flat_map(|&candidate| {
-                                let mut spent = PaymentReceipt::default();
-                                spent.contribute(
-                                    self.live_permanent(candidate).object,
-                                    How::Exiled,
-                                    Toward::Printed,
-                                );
-                                self.upfront_mana_outputs(
-                                    player,
-                                    Some(source.object),
-                                    output,
-                                    source.chosen.as_deref(),
-                                    spent,
-                                )
-                            })
-                            .filter(|mana| seen.insert(mana.clone()))
-                            .collect();
-                        (!outputs.is_empty()).then_some(outputs)
-                    } else if ability.mana_cost.x > 0 {
-                        // Only the color domain is known until the fork announces X.
-                        reads = None;
-                        let mut frame = Frame::new(player, Vec::new());
-                        frame.bind_source(Some(source.object), Some(source.object));
-                        frame.env_mut().x = 1;
-                        Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
-                    } else {
-                        mana_output_choices(output)
-                    };
+                            .map(one_mana_of_type)
+                            .chain(empty.then(Mana::default))
+                            .collect(),
+                    )
+                } else if let Some(cost) = paid {
+                    // The ordered search commits the exact choice. The supply
+                    // scan only needs distinct possible outputs across payers.
+                    let mut seen = FastHashSet::default();
+                    let outputs: Vec<_> = cost
+                        .candidates
+                        .iter()
+                        .flat_map(|&candidate| {
+                            let mut spent = PaymentReceipt::default();
+                            spent.contribute(
+                                self.live_permanent(candidate).object,
+                                cost.how,
+                                Toward::Printed,
+                            );
+                            self.upfront_mana_outputs(
+                                player,
+                                Some(source.object),
+                                output,
+                                source.chosen.as_deref(),
+                                spent,
+                            )
+                        })
+                        .filter(|mana| seen.insert(mana.clone()))
+                        .collect();
+                    (!outputs.is_empty()).then_some(outputs)
+                } else if ability.mana_cost.x > 0 {
+                    // Only the color domain is known until the fork announces X.
+                    reads = None;
+                    let mut frame = Frame::new(player, Vec::new());
+                    frame.bind_source(Some(source.object), Some(source.object));
+                    frame.env_mut().x = 1;
+                    Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
+                } else {
+                    mana_output_choices(output)
+                };
                 let Some(mut outputs) = outputs else {
                     continue;
                 };
@@ -5443,6 +5489,7 @@ impl Game {
                     limited: ability.is_use_limited(),
                     source_departure,
                     chosen,
+                    repeat_outputs,
                     counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
                         kind,
                         amount,
@@ -5474,7 +5521,7 @@ impl Game {
                             || ability.sacrifice().is_some()
                             || ability.mana_exile().is_some(),
                         announces_x: ability.mana_cost.x > 0,
-                        chosen_exile: ability.mana_exile().is_some(),
+                        paid_output,
                         rule_source,
                         read_source: (source_departure.is_some() || suffix_departure)
                             && self.mana_departure_reads(&board, player, permanent),
@@ -5835,6 +5882,13 @@ impl Game {
                     // enumerate the X-color multisets for its obligation prefix.
                     let mut outputs = source
                         .filter(|_| !activation.needs_x() && activation.announced_x.is_none())
+                        .filter(|_| {
+                            *departure_remaining == 0
+                                || !activation
+                                    .output
+                                    .context_reads()
+                                    .reads(ContextMask::PAID_COST)
+                        })
                         .map_or_else(Vec::new, |source| {
                             self.upfront_mana_outputs(
                                 player,
@@ -8726,6 +8780,15 @@ impl Game {
         }
     }
 
+    fn choosing_land_for_mana(&self) -> bool {
+        matches!(
+            self.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::ManaUpfront { activation, departure_remaining: 1, .. })
+                if matches!(activation.output, Effect::AddManaOfType { of: ManaTypeSource::PaidCouldProduce })
+                    && activation.mana_cost.mana_value == 0 && activation.suffix.is_empty()
+        )
+    }
+
     /// Payment sources are in battlefield order. Check only the selected
     /// permanent when committing a choice.
     pub(super) fn mana_chosen_cost_actions(
@@ -8747,10 +8810,16 @@ impl Game {
                 .is_some_and(|payment| payment.choice_funds_payment(&pool, &obligations));
         // Share only feasibility within this menu. A submitted object always
         // gets its own pinned search, even if another choice was equivalent.
-        let mut classes = (selected.is_none()
-            && choice.candidates.len() > 1
-            && (model.coupled.is_none() || choice.how == How::Exiled))
-            .then(|| SourceClassCache::new(&model, &obligations, &[]));
+        let mut classes = match (model.coupled.as_deref(), choice.how) {
+            _ if selected.is_some() || choice.candidates.len() <= 1 => None,
+            (None, _) | (_, How::Exiled) => Some(SourceClassCache::new(&model, &obligations, &[])),
+            (Some(payment), How::Sacrificed) if self.choosing_land_for_mana() => {
+                let mut classes = SourceClassCache::new(&model, &obligations, &[]);
+                classes.share_land_transitions(self, payment);
+                Some(classes)
+            }
+            _ => None,
+        };
         model
             .sources
             .iter()
@@ -8772,7 +8841,11 @@ impl Game {
                     return probe();
                 };
                 if model.coupled.is_some() {
-                    let value = self.object_mana_value(source.object);
+                    let value = if choice.how == How::Exiled {
+                        self.object_mana_value(source.object)
+                    } else {
+                        0
+                    };
                     return classes.transition_payable(self, index, value, probe);
                 }
                 // The uncoupled solver sees only the source's payment profile.
@@ -9714,7 +9787,7 @@ impl Game {
             player,
             permanent,
             ability_index,
-            activation,
+            mut activation,
             resume,
             ..
         } = caller.decision
@@ -9740,6 +9813,22 @@ impl Game {
             }
         }
         self.pay_life(player, activation.life.amount)?;
+        // CR 608.2h. Freeze the sacrificed permanent's layered output now.
+        // Cost events and replacements still run before any mana is added.
+        if activation.sacrifice.is_some()
+            && activation
+                .output
+                .context_reads()
+                .reads(ContextMask::PAID_COST)
+        {
+            let mut frame = Frame::new(player, Vec::new());
+            let source = self.permanent_object(permanent);
+            frame.bind_source(source, source);
+            frame.env_mut().spent = activation.chosen.clone();
+            activation.output = self
+                .current_mana_output(&activation.output, &frame, None)
+                .ok_or_else(|| AgentError("missing mana sacrifice payer".into()))?;
+        }
         let mut events: Vec<_> = activation
             .sacrificed()
             .filter(|&target| self.state.permanent_of(target).is_some())
@@ -10046,6 +10135,7 @@ impl Game {
                 automatic: false,
                 tap_source: true,
                 chosen: None,
+                repeat_outputs: None,
                 limited: false,
                 source_departure: None,
                 counter_cost: None,

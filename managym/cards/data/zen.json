@@ -257,6 +257,32 @@
     "text_box": "Destroy all creatures."
   },
   {
+    "key": "zen.disfigure",
+    "scryfall_id": "b3842ad2-a449-4963-8c96-276554125757",
+    "name": "Disfigure",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gets -2/-2 until end of turn."
+  },
+  {
     "key": "zen.expedition_map",
     "scryfall_id": "c55bee97-593f-441f-b96c-a998d5212a55",
     "name": "Expedition Map",

@@ -410,6 +410,30 @@
     "text_box": "Defender (This creature can't attack.)\nSacrifice this creature: Add {R}{R}.\n{R}, Sacrifice this creature: It deals 2 damage to target creature it's blocking."
   },
   {
+    "key": "ice.underground_river",
+    "scryfall_id": "92369d7e-5e5a-46f9-bb31-c57d62410283",
+    "name": "Underground River",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {B}. This land deals 1 damage to you."
+  },
+  {
     "key": "ice.urzas_bauble",
     "scryfall_id": "58c9e9a7-e170-4361-b7d5-22fc0771c489",
     "name": "Urza's Bauble",

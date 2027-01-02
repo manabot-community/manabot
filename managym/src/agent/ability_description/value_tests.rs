@@ -96,6 +96,7 @@ pub(crate) fn effect_value_witnesses(
         X => X, "the announced value of X";
         TargetDivision => TargetDivision, "the divided amount";
         ExcessDamage => ExcessDamage, "the excess damage dealt this way";
+        DamageDealtThisWay => DamageDealtThisWay, "the damage dealt this way";
         TriggeringAmount => TriggeringAmount, "the amount of the triggering event (damage dealt or life lost)";
         TriggeringSpellModes => TriggeringSpellModes, "the number of modes chosen for the spell";
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";

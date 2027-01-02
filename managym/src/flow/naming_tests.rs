@@ -55,6 +55,7 @@ fn naming_game() -> Game {
                 ),
                 count: Some(4),
                 filter: Default::default(),
+                draw_for_hand_exiled: false,
             }],
         )
     })
@@ -363,6 +364,7 @@ fn catalog_naming_cost_attribution() {
                 crate::state::ability::TargetSpec::opponent(),
             ),
             count: Some(4),
+            draw_for_hand_exiled: false,
         },
         scope: names.root(),
         names: Arc::clone(&names),

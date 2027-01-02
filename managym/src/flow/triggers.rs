@@ -760,6 +760,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
         TriggerCondition::BecomesSaddled { .. } => EventMask::of(EventKind::PermanentSaddled),
         TriggerCondition::Enlists { .. } => EventMask::of(EventKind::CreatureEnlisted),
         TriggerCondition::Explores { .. } => EventMask::of(EventKind::Explored),
+        TriggerCondition::ScryToBottom { .. } => EventMask::of(EventKind::Scried),
         TriggerCondition::LastCounterRemoved { .. } => EventMask::of(EventKind::LastCounterRemoved),
         condition if condition.is_state() => EventMask::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
@@ -783,6 +784,7 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
         // "Discover N": N as announced (CR 701.57a).
         (GameEvent::Discovered { value, .. }, _) => *value as i32,
+        (GameEvent::Scried { bottom, .. }, _) => *bottom as i32,
         (GameEvent::PermanentDealtDamage { amount, .. }, _) => *amount,
         (GameEvent::CountersPut { count, .. } | GameEvent::PlayerCountersPut { count, .. }, _) => {
             *count
@@ -819,7 +821,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
 fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
     match event {
         GameEvent::LibrarySearched { player } => Some((*player, KeywordAction::Search)),
-        GameEvent::Scried { player } => Some((*player, KeywordAction::Scry)),
+        GameEvent::Scried { player, .. } => Some((*player, KeywordAction::Scry)),
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
         GameEvent::ManifestedDread { player, .. } => Some((*player, KeywordAction::ManifestDread)),
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
@@ -5675,6 +5677,9 @@ impl Game {
                             Some(*explorer),
                         ),
                     }
+            }
+            (TriggerCondition::ScryToBottom { who }, GameEvent::Scried { player, bottom }) => {
+                *bottom > 0 && who.includes(source_controller, *player)
             }
             (
                 TriggerCondition::BecomesSaddled { subject },

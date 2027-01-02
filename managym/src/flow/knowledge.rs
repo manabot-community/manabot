@@ -296,6 +296,13 @@ impl Game {
             .update_face_down_exile(|records, _| records.push(FaceDownExile::new(object)));
     }
 
+    /// Turn exiled cards face up (CR 406.3): their characteristics become public.
+    pub(crate) fn turn_exiled_face_up(&mut self, objects: &[ObjectId]) {
+        self.state
+            .update_face_down_exile(|records, _| records.retain(|r| !objects.contains(&r.object)));
+        self.reveal_cards(objects);
+    }
+
     /// Grant permission to look at this exact exiled appearance, subject to
     /// `condition` when present.
     pub(crate) fn let_look_at_face_down(
@@ -756,7 +763,10 @@ impl Game {
     }
 
     /// `owner`'s library from the top: position 0 is the next card drawn.
-    pub(crate) fn library_from_top(&self, owner: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+    pub(crate) fn library_from_top(
+        &self,
+        owner: PlayerId,
+    ) -> impl DoubleEndedIterator<Item = ObjectId> + '_ {
         self.state
             .zones
             .zone_objects(ZoneType::Library, owner)
