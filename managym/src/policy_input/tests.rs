@@ -17280,34 +17280,93 @@ fn input_wish_projects_the_sideboard_to_its_owner_only() {
     let pack = default_content_pack();
     let wish = pack.definition_id("Wish").unwrap();
     assert!(accesses_outside_game(wish));
-    let opt = pack.definition_id("Opt").unwrap().0;
-    let deck = BTreeMap::from([("Island".to_owned(), 39), ("Wish".to_owned(), 1)]);
+    let sideboard = ["Opt", "Forest", "Boggart Trawler"];
+    let deck = BTreeMap::from([("Island".to_owned(), 38), ("Wish".to_owned(), 2)]);
     let mut setup = GameSetup::from(vec![
-        PlayerConfig::new("owner", deck).with_sideboard(BTreeMap::from([("Opt".into(), 1)])),
+        PlayerConfig::new("owner", deck)
+            .with_sideboard(sideboard.map(|name| (name.to_owned(), 1)).into()),
         PlayerConfig::new("opponent", BTreeMap::from([("Island".to_owned(), 40)])),
     ]);
     setup.decklists = DecklistMode::Closed;
     setup.mana_payment = [ManaPayment::Auto; 2];
     let mut game = Game::new(setup, 71, false);
     game.keep_opening_hands();
-    let outside = |viewer: PlayerId, card_frames: bool| {
-        project_for_player(&game, viewer, usize::MAX, card_frames)
-            .unwrap()
-            .admit()
-            .unwrap()
-            .nodes
-            .iter()
-            .filter(|node| matches!(&node.data, NodeData::Object(row) if row.zone == 0))
-            .filter(|node| node.definition == Some(opt))
-            .count()
+    let check = |game: &Game, remaining: &[&str]| {
+        check_views(game, |input| {
+            for name in sideboard {
+                let id = pack.definition_id(name).unwrap().0;
+                let copies: f32 = input
+                    .nodes
+                    .iter()
+                    .filter(|node| matches!(&node.data, NodeData::Object(row) if row.zone == 0))
+                    .filter(|node| node.definition == Some(id))
+                    .map(|node| node.count)
+                    .sum();
+                let visible = input.viewer == owner && remaining.contains(&name);
+                assert_eq!(copies, u8::from(visible) as f32, "{name}");
+            }
+        });
+        assert_eq!(
+            Observation::for_player(game, owner).agent_sideboard.len(),
+            remaining.len()
+        );
+        assert!(Observation::for_player(game, opponent)
+            .agent_sideboard
+            .is_empty());
     };
-    for card_frames in [false, true] {
-        assert_eq!(outside(owner, card_frames), 1, "frames={card_frames}");
-        assert_eq!(outside(opponent, card_frames), 0, "frames={card_frames}");
+    check(&game, &sideboard);
+    while !game.can_cast_sorceries(owner) {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
-    let owner_view = Observation::for_player(&game, owner);
-    assert_eq!(owner_view.agent_sideboard.len(), 1);
-    assert!(Observation::for_player(&game, opponent)
-        .agent_sideboard
-        .is_empty());
+    for _ in 0..2 {
+        let wish = hand_card(&mut game, owner, "Wish");
+        *game.state.mana_pool_mut(owner) = Mana::parse("RRR").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == wish),
+        );
+        for _ in 0..2 {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+    }
+    *game.state.mana_pool_mut(owner) = Mana::parse("2UB").into();
+    game.scenario_refresh_priority().unwrap();
+    check(&game, &sideboard);
+    let routes = |game: &Game, name: &str, land: bool| {
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .filter_map(|a| {
+                let object = match a {
+                    Action::PlayLand { object, .. } if land => *object,
+                    Action::CastSpell { object, .. } if !land => *object,
+                    _ => return None,
+                };
+                (game.state[object].name == name).then(|| game.resolved_play_route(a).unwrap())
+            })
+            .collect::<Vec<_>>()
+    };
+    for (name, land) in [
+        ("Opt", false),
+        ("Forest", true),
+        ("Boggart Trawler", false),
+        ("Boggart Trawler", true),
+    ] {
+        let permissions = routes(&game, name, land);
+        assert_eq!(permissions.len(), 2, "{name}");
+        assert_ne!(permissions[0], permissions[1]);
+    }
+    let forest = game
+        .remaining_sideboard(owner)
+        .map(|c| game.state.object_of(c))
+        .find(|&object| game.state[object].name == "Forest")
+        .unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == forest),
+    );
+    check(&game, &["Opt", "Boggart Trawler"]);
+    assert_eq!(routes(&game, "Opt", false).len(), 1);
 }
