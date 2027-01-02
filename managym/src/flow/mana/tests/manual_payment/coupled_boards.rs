@@ -3176,6 +3176,33 @@ fn painland_auto_cast_keeps_the_fixed_prefix_and_damage() {
 }
 
 #[test]
+fn painland_damage_can_trigger_the_active_opponents_speed() {
+    let mut game = payment_game(357, [("Forest", 39), ("Battlefield Forge", 1)]);
+    game.keep_opening_hands();
+    let land = put(&mut game, "Battlefield Forge");
+    let prediction = |game: &Game| {
+        let scan = game.payment_sources(PAYER);
+        let source = scan.sources.iter().find(|s| s.permanent == land).unwrap();
+        let colored = &source.abilities[0];
+        (!colored.facts.unverified_suffix).then_some(colored.life_delta)
+    };
+
+    game.set_player_speed(PAYER, 1);
+    assert_eq!(game.active_player(), PAYER);
+    assert_eq!(prediction(&game), Some(-1));
+
+    let opponent = PlayerId(1);
+    game.state.turn.active_player = opponent;
+    game.set_player_speed(opponent, 1);
+    assert_eq!(prediction(&game), None);
+    game.set_player_speed(opponent, crate::state::player::MAX_SPEED);
+    assert_eq!(prediction(&game), Some(-1));
+    game.set_player_speed(opponent, 1);
+    game.state.mark_speed_trigger_fired(opponent);
+    assert_eq!(prediction(&game), Some(-1));
+}
+
+#[test]
 fn painland_predictions_keep_each_colored_activation_at_low_life() {
     let mut game = payment_game(
         357,

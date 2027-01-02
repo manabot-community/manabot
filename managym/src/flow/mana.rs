@@ -5068,7 +5068,13 @@ impl Game {
             return None;
         }
         let life = self.state.players[player.0].life;
-        Some(fork.state.players[player.0].life.saturating_sub(life))
+        let delta = fork.state.players[player.0].life.saturating_sub(life);
+        // Continue leaves LifeChanged pending, before the source-less Speed
+        // trigger can affect the fork's revisions.
+        if delta < 0 && self.life_loss_triggers_speed(player) {
+            return None;
+        }
+        Some(delta)
     }
 
     /// Every permanent `player` controls as a mana source, before any
@@ -5356,6 +5362,7 @@ impl Game {
                         if *amount > 0
                             && life > *amount
                             && *plain_life
+                            && !self.life_loss_triggers_speed(player)
                             && !characteristics.keywords.has(Keyword::Infect)
                         {
                             Some(-*amount)
