@@ -1,0 +1,2 @@
+set -e
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 RUSTC_WRAPPER=sccache perl -e 'alarm 285; exec @ARGV' -- cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- break-ice shoal-pitch commandeer-pitch kozilek-spawn march-grants rebuke-improvise ritual-splice --layers actions,step:cast,step:choice,step:resolve,observe "$@"

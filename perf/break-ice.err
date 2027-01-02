@@ -1,0 +1,5 @@
+    Finished `release` profile [optimized] target(s) in 0.13s
+     Running `managym/target/release/examples/bench_states break-ice --sizes 4 --layers actions`
+break-ice priority Some(Priority) [CastSpell { profile: Front, player: PlayerId(0), object: ObjectId { slot: 0, generation: 0 }, route: None, flash_cleanup_sacrifice: false }, CastSpell { profile: Swapped(Overload), player: PlayerId(0), object: ObjectId { slot: 0, generation: 0 }, route: None, flash_cleanup_sacrifice: false }, PassPriority { player: PlayerId(0) }]
+break-ice targets Some(ChooseTarget) [ChooseTarget { player: PlayerId(0), target: Permanent(PermanentId(1)) }, ChooseTarget { player: PlayerId(0), target: Permanent(PermanentId(2)) }, ChooseTarget { player: PlayerId(0), target: Permanent(PermanentId(4)) }]
+break-ice overload Some(Priority) [CastSpell { profile: Front, player: PlayerId(1), object: ObjectId { slot: 27, generation: 0 }, route: None, flash_cleanup_sacrifice: false }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(4), ability_index: 0 }, PassPriority { player: PlayerId(1) }]

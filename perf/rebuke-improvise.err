@@ -1,0 +1,6 @@
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `managym/target/release/examples/bench_states rebuke-improvise --sizes 4 --layers actions`
+
+thread 'main' (188160717) panicked at examples/bench_states.rs:2143:32:
+no cast action 0 on the way to a cost choice
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

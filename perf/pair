@@ -1,0 +1,10 @@
+set -e
+p=.lf/scratch/perf
+for side in head base; do
+ dir=managym
+ if [ "$side" = base ]; then dir=$p/base/managym; fi
+ for b in steps search; do
+ /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 RUSTC_WRAPPER=sccache perl -e 'alarm 285; exec @ARGV' -- /usr/bin/time -l "$dir/target/release/examples/bench_$b" >"$p/$side-$b" 2>&1
+ head -4 "$p/$side-$b"
+ done
+done

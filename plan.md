@@ -355,3 +355,44 @@ Extension rebuilt; `rulings_census.py` (no `--set`, live) = 0 missing, 0 stale. 
 ## Compression after 31bff3633
 
 Only bok.rs and csp.rs test bodies and helpers changed. All witness names retained. The 22 Oracle IDs in the brief match batch.tsv and the added printings exactly. Each slice now lists both IDs. Rechecked coverage.py report --batch .lf/scratch/batch.tsv (22/22, no problems), focused a_c (19/19, both locks, one build job, two test threads), rustfmt on both files and git diff --check. The first Commandeer assertion checked exile before the second selection and failed. Checking after both selections passes. Catalog, engine, protocol, ledgers and consumers unchanged since the recorded pass 3 checks.
+
+## card-perf — optimize (c911994bc plus e6dc92e61 benchmark recipes)
+
+mini-heart, release, sccache, both locks in order as above, one build job per 16 GiB host and Task instruction. No engine edits. Merge base with origin/main is 0d8c52757. Built the base from git archive of managym and content (first attempt omitted the included setups.json, corrected before measuring). Same workspace defaults on both builds, no benchmark feature for bench_steps or bench_search. /usr/bin/time -l on the example binaries. Shared host timing is descriptive only, use Engine Budget for paired Linux timing.
+
+| Default workload | Base retired | Branch retired | Change | Base / branch seconds |
+|---|---:|---:|---:|---:|
+| bench_steps | 27,335,453,864 | 27,416,033,044 | +0.295% | 3.352 / 7.889 |
+| bench_search | 307,349,477,700 | 307,379,184,505 | +0.010% | 37.658 / 37.846 |
+
+Compared every non-time JSON field. Steps 512 games, 119452 steps, no caps, digest 143573614047661880. Search seeds 1/2/3 match 315857608085864485, 4742163620004439216, 17561986124750677614 respectively, including identical score hashes, simulation counts and action counts. Small positive instruction deltas alone do not establish a recurring hook. No demonstrated CR type size cost or proposed conflation. CouldProduce runs on its symbol, group pruning iterates an empty vector absent multi-play groups. Check the extra Each branch predicate scan in layers.rs and chosen_alternative checks in play.rs if ordinary profiles attribute cost there.
+
+Reproduce with cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- break-ice shoal-pitch commandeer-pitch kozilek-spawn march-grants rebuke-improvise ritual-splice --layers actions,step:cast,step:choice,step:resolve,observe under the locks. Repeat with --allocations. 207 rows, identical work and digest 8462f99aac5c23d308f143bafd8192e579e9606166f6bad7b391cf4b32a1945d. Initial probes missed the second March and Rebuke because of payment choices. Single-color funding for March and a separate Island for Rebuke reached the intended decisions. The first run also skipped resolution timings until the checkpoints used the harness's resolution label. Final runs cover all seven.
+
+| State and checkpoint | Median µs 4/8/16 (splice 2/3/4) | Allocations |
+|---|---|---|
+| break-ice targets actions | 1.8/4.4/8.5 | 18/65/125 |
+| break-ice overload resolve | 26.9/32.4/44.7 | 99/177/290 |
+| shoal-pitch response cast | 22.9/29.5/35.6 | 135/204/231 |
+| commandeer-pitch first choice | 17.1/18.7/22.5 | 207/229/274 |
+| commandeer-pitch second choice | 36.5/39.5/51.8 | 282/300/331 |
+| commandeer-pitch retarget choice | 22.5/27.7/53.2 | 225/245/285 |
+| kozilek-spawn cast | 13.6/15.8/20.5 | 53/70/103 |
+| kozilek-spawn resolve | 31.5/37.2/56.8 | 150/229/367 |
+| march-grants priority cast | 41.5/78.8/191.2 | 544/1335/3763 |
+| march-grants one cast | 37.9/56.7/138.1 | 316/842/2533 |
+| march-grants two actions | 8.9/16.2/33.0 | 4/5/7 |
+| rebuke-improvise response cast | 22.2/25.5/31.8 | 133/172/234 |
+| rebuke-improvise payment choice | 15.8/19.9/26.4 | 118/157/217 |
+| ritual-splice splice choice | 10.9/11.3/12.1 | 51/63/75 |
+
+Extended break-ice commandeer-pitch march-grants --sizes 8,16,32 with same layers except observe. Timing and allocation digest f39216628507df9d1e36aa25e11acac00908a5d5b7a86f52cb4923c80237694c. Raw JSON lines in .lf/scratch/perf/{time,alloc,large,large--allocations}.out. Rustfmt and git diff --check passed.
+
+### engine-measure scope
+
+- March priority step:cast 75.2/182.5/542.4 µs and 1335/3763/11863 allocations. Second March 54.5/132.9/390.9 µs and 842/2533/8350 allocations. First spike precedes group issuance. Profile legal_x_values → can_pay_cast → probe_spell_cost and additional_count_bounds for repeated full hand scans and rebuilding max-exile costs across X. Isolate N red cards at fixed mana and variable mana at fixed hand. Test sharing invariant candidate counts within this announcement, preserving every affordable X, additional count, hand payment and tax. Two live groups show 15.6/31.5/68.9 µs for actions and 5/7/9 allocations. No evidence to collapse group identity and quota.
+- Break the Ice target enumeration 4.2/8.2/21.6 µs, 65/125/255 allocations, no board builds. Compare direct lands against multiple Reflecting Pools. DerivedStatus::could_produce restarts indirect traversal per candidate. Measure reuse on the completed board within this query, preserving snow, replacements and cycles. Shoal's menu filters against distinct mana values, with range bounded by their maximum. Check Scan requests separately for unnecessary range work. Shoal fixture varies hand at one stack spell under Thalia, not the full Cartesian product.
+
+### engine-performance follow-up (recorded here under the Task's no additional Work constraint)
+
+Commandeer retarget step:choice 27.0/49.3/168.1 µs at 8/16/32 while allocations 243/283/341. Pitch payments grew much more slowly. Unchanged flow/retarget.rs checks candidate completions against other slots. Profile retarget_offer and completes with the same Kozilek graveyard assignment and a fixed pitch hand. Require identical ordered legal swaps, keep/decline, distinctness, inherited illegal targets and digest with reduced repeated comparisons. Keep general retarget rewrites outside the card branch. For March separate the shared pre-existing AnyNumber solver from costs specific to these new cards before expanding scope.

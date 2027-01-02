@@ -1,0 +1,6 @@
+set -e
+p=.lf/scratch/perf
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 RUSTC_WRAPPER=sccache cargo build --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml >$p/statebuild 2>&1 || { tail -40 $p/statebuild; exit 1; }
+for name in break-ice shoal-pitch commandeer-pitch kozilek-spawn march-grants rebuke-improvise ritual-splice; do
+ /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 RUSTC_WRAPPER=sccache perl -e 'alarm 285; exec @ARGV' -- cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- "$name" "$@" >$p/$name.out 2>$p/$name.err || tail -6 $p/$name.err | cut -c1-400
+done

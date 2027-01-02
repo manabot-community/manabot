@@ -1,0 +1,4 @@
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `managym/target/release/examples/bench_states ritual-splice --sizes 4 --layers actions`
+ritual-splice priority Some(Priority) [CastSpell { profile: Front, player: PlayerId(0), object: ObjectId { slot: 4, generation: 0 }, route: None, flash_cleanup_sacrifice: false }, CastSpell { profile: Front, player: PlayerId(0), object: ObjectId { slot: 1, generation: 0 }, route: None, flash_cleanup_sacrifice: false }, PassPriority { player: PlayerId(0) }]
+ritual-splice splice Some(PayOrNot) [SelectCard { player: PlayerId(0), object: ObjectId { slot: 1, generation: 0 } }, SelectCard { player: PlayerId(0), object: ObjectId { slot: 0, generation: 0 } }, SelectCard { player: PlayerId(0), object: ObjectId { slot: 2, generation: 0 } }, SelectCard { player: PlayerId(0), object: ObjectId { slot: 3, generation: 0 } }, Decline { player: PlayerId(0) }]

@@ -1,0 +1,3 @@
+   Compiling managym v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/eb7a0a-mtgo-modern-3/managym)
+    Finished `release` profile [optimized] target(s) in 21.18s
+     Running `managym/target/release/examples/bench_states break-ice shoal-pitch commandeer-pitch kozilek-spawn march-grants rebuke-improvise ritual-splice --layers 'actions,step:cast,step:choice,step:resolve,observe'`

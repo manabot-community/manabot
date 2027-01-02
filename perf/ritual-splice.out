@@ -1,0 +1,2 @@
+{"checkpoint":"priority","layer":"actions","ms":0.003083,"size":4,"state":"ritual-splice","work":{"boards":0,"cache_hits":0,"cache_misses":0,"calls":0,"comparisons":0,"coupled_forks":0,"coupled_source_models":0,"max_plan_calls":0,"output":{"actions":6},"plans":0,"reserved_source_copies":0,"source_plans":0,"states":0,"supply_indexes":0,"trigger_sources":0,"triggers_found":0,"witness_digest":0}}
+{"digest":"130d98f95b4b11abaa353a45bf2e8f4bf104d4b7f75b9abbcc434178492b4938"}

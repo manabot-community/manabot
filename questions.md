@@ -1,2 +1,3 @@
 - could_produce on a predicate: evaluated on live battlefield permanents only; indirect sources (Reflecting Pool) resolved via the completed layer board, and an indirect source's own predicate may not itself read could_produce (no card does). Chose simplest; revisit if such a card appears.
 - printings refresh touches only unrelated cn2/eoe (Scryfall drift); reverted, batch printings are current.
+- card-perf uses the Task's two native locks and one Cargo job on 16 GiB mini-heart. Base is the merge base with origin/main, 0d8c52757, built from a local git archive. Use 2/3/4 for splice copies, 4/8/16 elsewhere and larger mixed land counts for indirect mana.

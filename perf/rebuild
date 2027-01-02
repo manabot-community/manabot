@@ -1,0 +1,7 @@
+   Compiling managym-engine v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/eb7a0a-mtgo-modern-3/.lf/scratch/perf/base/managym/src)
+   Compiling managym-cards v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/eb7a0a-mtgo-modern-3/.lf/scratch/perf/base/managym/cards)
+   Compiling quote v1.0.46
+   Compiling syn v2.0.119
+   Compiling managym v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/eb7a0a-mtgo-modern-3/.lf/scratch/perf/base/managym)
+   Compiling managym-test-support v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/eb7a0a-mtgo-modern-3/.lf/scratch/perf/base/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 3m 23s

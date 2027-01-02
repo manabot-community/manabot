@@ -1,0 +1,7 @@
+set -e
+p=.lf/scratch/perf
+bash $p/all >$p/time.out 2>$p/time.err
+bash $p/all --allocations >$p/alloc.out 2>$p/alloc.err
+for opt in '' '--allocations'; do
+ /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 RUSTC_WRAPPER=sccache perl -e 'alarm 285; exec @ARGV' -- cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- break-ice commandeer-pitch march-grants --sizes 8,16,32 --layers actions,step:cast,step:choice,step:resolve $opt >$p/large$opt.out
+done

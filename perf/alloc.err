@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.17s
+     Running `managym/target/release/examples/bench_states break-ice shoal-pitch commandeer-pitch kozilek-spawn march-grants rebuke-improvise ritual-splice --layers 'actions,step:cast,step:choice,step:resolve,observe' --allocations`

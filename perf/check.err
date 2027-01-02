@@ -1,0 +1,9 @@
+   Compiling managym v0.4.2 (/Users/jack/.lf/workspaces/manabot-02381722/eb7a0a-mtgo-modern-3/managym)
+    Finished `release` profile [optimized] target(s) in 21.08s
+     Running `managym/target/release/examples/bench_states break-ice shoal-pitch commandeer-pitch kozilek-spawn march-grants rebuke-improvise ritual-splice --layers 'actions,step:cast,step:choice,step:resolve,observe'`
+
+thread 'main' (188164586) panicked at examples/bench_states/modern.rs:175:17:
+assertion `left == right` failed
+  left: Some(PayOrNot)
+ right: Some(Waterbend)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
