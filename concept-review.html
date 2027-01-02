@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: sampled priority-offer probe (b6fd14, plan pass)</title>
+<title>Concept review: sampled priority-offer probe (b6fd14, built pass 1)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1217,161 +1217,227 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: sampled priority-offer probe (<code>b6fd14</code>, plan pass)</h1>
+<h1>Concept review: sampled priority-offer probe (<code>b6fd14</code>, built pass 1)</h1>
 
 <p>
   Area: <code>managym/src/conformance/</code> and the cast-time payment pipeline it probes, as run by the CI
-  <code>semantic-conformance</code> job (<code>fuzz --cases 32 --max-commands 512</code>) and nightly <code>coverage</code>.
-  No probe code exists yet, so this reviews the plan against the engine at <code data-no-check>69267e7bd7</code>.
-  Three concept fixes are already applied to <code>.lf/scratch/plan.md</code>; nothing blocks the build.
+  <code>semantic-conformance</code> job (<code>fuzz --cases 32 --max-commands 512</code>), nightly <code>coverage</code>,
+  and <code>semantic_conformance replay</code> on one developer laptop. Reviewed at <code data-no-check>b01e08b8f3</code>.
+  The built probe matches the plan's concepts. Nothing meets the bar for another implement pass.
+  Three tests were edited after the last build and have not run: the shared native build lock was held by other Tasks
+  for this whole review, so they are left to CI's <code>rust-suite</code>.
 </p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain concept</th><th>Where the code owns it</th><th>Plan before this review</th><th>Verdict</th></tr></thead>
+  <thead><tr><th>Domain concept</th><th>Where the code owns it</th><th>Built</th><th>Verdict</th></tr></thead>
   <tbody>
     <tr>
-      <td>A priority offer (CR 117.1: cast or activate)</td>
-      <td><code>ActionSpaceKind::Priority</code> with <code>Action::CastSpell | ActivateAbility | ActivateCardAbility</code></td>
-      <td>Same three actions at <code>Priority</code></td>
+      <td>A priority offer (CR 117.1)</td>
+      <td><code>ActionSpaceKind::Priority</code> with <code>CastSpell | ActivateAbility | ActivateCardAbility</code></td>
+      <td>One <code>matches!</code> in <code>check_priority_offers</code></td>
       <td>Aligned</td>
     </tr>
     <tr>
       <td>A hypothetical that leaves the game untouched</td>
-      <td><code>Game::fork_unobserved</code> (drops stats, coverage and viewer sinks)</td>
-      <td>Same</td>
+      <td><code>Game::fork_unobserved</code></td>
+      <td>One fork per offer; every test compares <code>checkpoint(game)</code> before and after</td>
       <td>Aligned</td>
     </tr>
     <tr>
       <td>"The cost is still being paid" (CR 601.2f–h)</td>
-      <td><code>Game::paying()</code> and <code>Game::pending_receipt()</code> in <code>flow/payment.rs</code></td>
-      <td>A new match in <code>conformance/</code> on three <code>RootCompletion</code> and four <code>Decision</code> variants</td>
-      <td><strong>Mismatch</strong>: third spelling, already incomplete. Fixed in plan.</td>
+      <td><code>Game::paying()</code>, <code>Game::pending_receipt()</code></td>
+      <td>Read only to count. The walk stops on the published <code>Priority</code> space. No <code>Decision</code> or <code>RootCompletion</code> match in <code>conformance/</code></td>
+      <td>Aligned</td>
     </tr>
     <tr>
       <td>"Bounded per fixture"</td>
-      <td><code>PROBE_INTERVAL = 16</code> already bounds samples per case</td>
-      <td>A second, first-come counter: 32 forks per case</td>
-      <td><strong>Mismatch</strong>: the budget follows command order, not the game. Fixed in plan.</td>
+      <td><code>PROBE_INTERVAL</code> × <code>MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE</code></td>
+      <td>No per-case counter; <code>last_priority_probe</code> only stops a double probe</td>
+      <td>Aligned</td>
     </tr>
     <tr>
       <td>The <code>#1348</code> and <code>780738</code> boards</td>
-      <td><code>audience_flashback</code> and the Tome Blast board in <code>coupled_boards.rs</code></td>
-      <td>Build both again inside <code>priority_offers.rs</code></td>
-      <td><strong>Split</strong>: two copies of one board. Fixed in plan.</td>
+      <td><code>audience_flashback</code>, <code>rubble_flashback</code> in <code>coupled_boards.rs</code></td>
+      <td>Imported, not rebuilt. The original Rubble Rouser test still runs on the same board</td>
+      <td>Aligned</td>
     </tr>
     <tr>
       <td>A replayable failure</td>
-      <td><code>FailureReceipt</code> (<code>schema_version = 3</code>) and its <code>action_tape</code></td>
-      <td>Error text carried in <code>error</code>; no schema change</td>
+      <td><code>FailureReceipt</code> (<code>schema_version = 3</code>)</td>
+      <td><code>PriorityOfferFailure</code> is formatted into <code>error</code>; replay reruns the tape through the same <code>run_case</code></td>
       <td>Aligned</td>
     </tr>
     <tr>
-      <td>The other sampled probe</td>
-      <td><code>check_sampled_proposals</code>, called from <code>sample</code> in <code>run_case</code></td>
-      <td>Kept separate; the new probe is called beside it</td>
-      <td>Aligned</td>
+      <td>"A non-terminal game must publish a non-empty action space"</td>
+      <td><code>flow/tick.rs</code> raises it as an <code>AgentError</code></td>
+      <td><code>active_space</code> in the probe spells the same message a second time</td>
+      <td>Small split, see finding 3</td>
+    </tr>
+    <tr>
+      <td>A sample boundary</td>
+      <td><code>sample</code> closure in <code>run_case</code></td>
+      <td>One closure now serves two cadences, see below</td>
+      <td>Works; the densest spot in the change</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Review targets</h2>
-<p><code>plan.md</code> had no <code>## Review targets</code> section: this is the first review and there is no code to hold to targets. None added, because every finding was fixable in the plan.</p>
-
-<h2>Biggest mismatch: the probe re-derives "paying" from engine internals</h2>
-
 <p>
-  The kickoff plan decided when to stop walking a fork by classifying its stage. The payment stage was a hand-written
-  list of variants living in the test harness. The engine already answers that question, and its answer lists a variant the plan's does not:
+  <code>plan.md</code> has no <code>## Review targets</code> section and this pass adds none. The plan-pass fixes
+  (walk to <code>Priority</code>, no case budget, shared boards) are all present in the code.
 </p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:4414-4429</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4414"><td class="lf-ln lf-ln-single">4414</td><td></td></tr>
-<tr class="lf-code-row" data-line="4415"><td class="lf-ln lf-ln-single">4415</td><td>    /// Objects chosen and resources paid toward the innermost pending cost.</td></tr>
-<tr class="lf-code-row" data-line="4416"><td class="lf-ln lf-ln-single">4416</td><td>    /// While a decision is suspended it is the receipt of the innermost</td></tr>
-<tr class="lf-code-row" data-line="4417"><td class="lf-ln lf-ln-single">4417</td><td>    /// payment in that decision&#39;s caller chain; a spend choice adds the</td></tr>
-<tr class="lf-code-row" data-line="4418"><td class="lf-ln lf-ln-single">4418</td><td>    /// units it has already spent. Otherwise it is the announced payment&#39;s.</td></tr>
-<tr class="lf-code-row" data-line="4419"><td class="lf-ln lf-ln-single">4419</td><td>    /// The boolean reports whether chosen costs still await commitment.</td></tr>
-<tr class="lf-code-row" data-line="4420"><td class="lf-ln lf-ln-single">4420</td><td>    pub(crate) fn pending_receipt(&amp;self) -&gt; Option&lt;(PaymentReceipt, bool)&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4421"><td class="lf-ln lf-ln-single">4421</td><td>        fn receipt_of(caller: ResolutionRef&lt;&#39;_&gt;) -&gt; Option&lt;(PaymentReceipt, bool)&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4422"><td class="lf-ln lf-ln-single">4422</td><td>            let ResolutionRef::Decision(decision) = caller else {</td></tr>
-<tr class="lf-code-row" data-line="4423"><td class="lf-ln lf-ln-single">4423</td><td>                return None;</td></tr>
-<tr class="lf-code-row" data-line="4424"><td class="lf-ln lf-ln-single">4424</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="4425"><td class="lf-ln lf-ln-single">4425</td><td>            match decision {</td></tr>
-<tr class="lf-code-row" data-line="4426"><td class="lf-ln lf-ln-single">4426</td><td>                Decision::Payment(PaymentProgress { receipt, .. })</td></tr>
-<tr class="lf-code-row" data-line="4427"><td class="lf-ln lf-ln-single">4427</td><td>                | Decision::Behold(PaymentProgress { receipt, .. }) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4428"><td class="lf-ln lf-ln-single">4428</td><td>                    Some((receipt.clone(), true))</td></tr>
-<tr class="lf-code-row" data-line="4429"><td class="lf-ln lf-ln-single">4429</td><td>                }</td></tr>
-</tbody></table></div></div>
+<h2>Biggest mismatch: one <code>sample</code> closure, two cadences</h2>
 
 <p>
-  <code>Decision::Behold</code> is a cast-time additional cost. Under the plan's list a fork suspended on it counts as
-  "exited early", the probe checks one action space and stops, and the run reports a pass. Every future cost-bearing
-  variant fails the same quiet way.
+  The replacement probe runs exactly on a boundary. The priority probe runs on the first <code>Priority</code> space at or
+  after a boundary. Both now live in one closure that is called after every command and decides which half is due.
 </p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Proposed by kickoff (not built)</strong></p>
-    <pre><code>// conformance/priority_offers.rs
-let immediate = matches!(fork.pending_choice.as_ref(),
-    Some(c) if !matches!(c, PendingChoice::Pay { .. }));
-let payment = matches!(fork.pending_choice, Some(PendingChoice::Pay { .. }))
-    || fork.state.suspended_decision.as_ref().is_some_and(|s| {
-        matches!(s.execution.root,
-            RootCompletion::CostStep { .. }
-          | RootCompletion::Paid { .. }
-          | RootCompletion::Activated { .. })
-        || s.decisions().any(|d| matches!(d,
-            Decision::Payment(_) | Decision::ManaSpend { .. }
-          | Decision::ManaUpfront { .. } | Decision::ManaChoice { .. }))
-    });
-// stop when !immediate &amp;&amp; !payment
-// caps: MAX_IMMEDIATE_CHOICE_STEPS = 32, MAX_PAYMENT_DECISIONS = 8</code></pre>
+    <p><strong>Base: called only on a boundary</strong></p>
+    <div class="lf-codeblock" data-path="managym/src/conformance/bounded.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/conformance/bounded.rs</span><span class="lf-codeblock-range">:353-364 at base</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-old-line="353"><td class="lf-ln lf-ln-single">353</td><td>        let mut sample = |game: &amp;Game, commands: usize| -&gt; Result&lt;(), String&gt; {</td></tr>
+<tr class="lf-code-row" data-old-line="354"><td class="lf-ln lf-ln-single">354</td><td>            let seed = mix_seed(case.choice_seed, commands as u64);</td></tr>
+<tr class="lf-code-row" data-old-line="355"><td class="lf-ln lf-ln-single">355</td><td>            check_sampled_proposals(game, seed, commands)?;</td></tr>
+<tr class="lf-code-row" data-old-line="356"><td class="lf-ln lf-ln-single">356</td><td>            #[cfg(test)]</td></tr>
+<tr class="lf-code-row" data-old-line="357"><td class="lf-ln lf-ln-single">357</td><td>            if tests::FAIL_PROBE_SEED.get() == Some(seed) {</td></tr>
+<tr class="lf-code-row" data-old-line="358"><td class="lf-ln lf-ln-single">358</td><td>                return Err(format!(</td></tr>
+<tr class="lf-code-row" data-old-line="359"><td class="lf-ln lf-ln-single">359</td><td>                    &quot;differential replacement after {commands} commands: injected probe failure&quot;</td></tr>
+<tr class="lf-code-row" data-old-line="360"><td class="lf-ln lf-ln-single">360</td><td>                ));</td></tr>
+<tr class="lf-code-row" data-old-line="361"><td class="lf-ln lf-ln-single">361</td><td>            }</td></tr>
+<tr class="lf-code-row" data-old-line="362"><td class="lf-ln lf-ln-single">362</td><td>            probe_samples += 1;</td></tr>
+<tr class="lf-code-row" data-old-line="363"><td class="lf-ln lf-ln-single">363</td><td>            Ok(())</td></tr>
+<tr class="lf-code-row" data-old-line="364"><td class="lf-ln lf-ln-single">364</td><td>        };</td></tr>
+</tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>Proposed by this review (now in plan.md)</strong></p>
-    <pre><code>// conformance/priority_offers.rs
-// Walk on the published fact; count with the engine's own queries.
-while !fork.is_game_over()
-    &amp;&amp; space.kind != ActionSpaceKind::Priority
-    &amp;&amp; choices &lt; MAX_FOLLOW_UP_CHOICES   // 16
-{
-    let paying = fork.paying().is_some()
-        || fork.pending_receipt().is_some();
-    counts.payment_decisions += paying as usize;
-    // seeded choice, push onto choice_prefix, fork.step(choice)
-}</code></pre>
+    <p><strong>Now: called every command, with a <code>final_sample</code> flag</strong></p>
+    <div class="lf-codeblock" data-path="managym/src/conformance/bounded.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/conformance/bounded.rs</span><span class="lf-codeblock-range">:355-388</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>        let mut last_priority_probe = None;</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>        let mut sample = |game: &amp;Game, commands: usize, final_sample: bool| -&gt; Result&lt;(), String&gt; {</td></tr>
+<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>            // A boundary during mulligans or payment waits for the next priority</td></tr>
+<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td>            // decision. A deferred probe can also be the final sample.</td></tr>
+<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>            let boundary = if final_sample {</td></tr>
+<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>                commands</td></tr>
+<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>            } else {</td></tr>
+<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>                commands - commands % PROBE_INTERVAL</td></tr>
+<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="364"><td class="lf-ln lf-ln-single">364</td><td>            let priority_due = last_priority_probe.is_none_or(|last| last &lt; boundary);</td></tr>
+<tr class="lf-code-row" data-line="365"><td class="lf-ln lf-ln-single">365</td><td>            if commands != boundary &amp;&amp; !priority_due {</td></tr>
+<tr class="lf-code-row" data-line="366"><td class="lf-ln lf-ln-single">366</td><td>                return Ok(());</td></tr>
+<tr class="lf-code-row" data-line="367"><td class="lf-ln lf-ln-single">367</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="368"><td class="lf-ln lf-ln-single">368</td><td>            let seed = mix_seed(case.choice_seed, commands as u64);</td></tr>
+<tr class="lf-code-row" data-line="369"><td class="lf-ln lf-ln-single">369</td><td>            if commands == boundary {</td></tr>
+<tr class="lf-code-row" data-line="370"><td class="lf-ln lf-ln-single">370</td><td>                check_sampled_proposals(game, seed, commands)?;</td></tr>
+<tr class="lf-code-row" data-line="371"><td class="lf-ln lf-ln-single">371</td><td>                #[cfg(test)]</td></tr>
+<tr class="lf-code-row" data-line="372"><td class="lf-ln lf-ln-single">372</td><td>                if tests::FAIL_PROBE_SEED.get() == Some(seed) {</td></tr>
+<tr class="lf-code-row" data-line="373"><td class="lf-ln lf-ln-single">373</td><td>                    return Err(format!(</td></tr>
+<tr class="lf-code-row" data-line="374"><td class="lf-ln lf-ln-single">374</td><td>                        &quot;differential replacement after {commands} commands: injected probe failure&quot;</td></tr>
+<tr class="lf-code-row" data-line="375"><td class="lf-ln lf-ln-single">375</td><td>                    ));</td></tr>
+<tr class="lf-code-row" data-line="376"><td class="lf-ln lf-ln-single">376</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="377"><td class="lf-ln lf-ln-single">377</td><td>                probe_samples += 1;</td></tr>
+<tr class="lf-code-row" data-line="378"><td class="lf-ln lf-ln-single">378</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="379"><td class="lf-ln lf-ln-single">379</td><td>            if priority_due</td></tr>
+<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>                &amp;&amp; game</td></tr>
+<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>                    .action_space()</td></tr>
+<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>                    .is_some_and(|space| space.kind == ActionSpaceKind::Priority)</td></tr>
+<tr class="lf-code-row" data-line="383"><td class="lf-ln lf-ln-single">383</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="384"><td class="lf-ln lf-ln-single">384</td><td>                check_priority_offers(game, seed, commands).map_err(|error| error.to_string())?;</td></tr>
+<tr class="lf-code-row" data-line="385"><td class="lf-ln lf-ln-single">385</td><td>                last_priority_probe = Some(commands);</td></tr>
+<tr class="lf-code-row" data-line="386"><td class="lf-ln lf-ln-single">386</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="387"><td class="lf-ln lf-ln-single">387</td><td>            Ok(())</td></tr>
+<tr class="lf-code-row" data-line="388"><td class="lf-ln lf-ln-single">388</td><td>        };</td></tr>
+</tbody></table></div></div>
   
   </div>
 </div>
 
 
 <p>
-  What this buys: no variant list in <code>conformance/</code>, one cap instead of two, and a gap in the engine's
-  queries can only undercount <code>payment_decisions</code>. It can no longer end a walk early.
-  What it costs: when trivial skipping auto-passes after the cast, the walk follows the spell into its resolution
-  choices until <code>Priority</code> or 16 choices. An <code>AgentError</code> there is still an engine bug, and the
-  reported <code>action</code> plus <code>choice_prefix</code> still replays it.
+  Traced by hand, the rule holds in each case that matters:
 </p>
+<ul>
+  <li>Opening mulligans: boundary 0 is off-priority, <code>last_priority_probe</code> stays <code>None</code>, and the first priority state is probed with the seed of its own command count.</li>
+  <li>A boundary on priority: both probes run once, and commands 1–15 after it return early.</li>
+  <li>A deferred probe at command <em>n</em>, tape ends at <em>n</em>: the final sample runs the replacement probe and skips the second fork.</li>
+  <li>Replay: <code>replay_failure_with</code> reruns the tape through this same closure, so the seed and the deferral reproduce.</li>
+</ul>
+<p>
+  Recommendation: leave it. Splitting it into two closures would need <code>last_priority_probe</code> shared between them
+  and buys nothing a caller can see. The 512-command regression test pins the behaviour a first-come budget would break.
+</p>
+
+<div class="lf-codeblock" data-path="managym/src/conformance/priority_offers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/conformance/priority_offers.rs</span><span class="lf-codeblock-range">:112-148</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,322 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>    for index in offers {</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>        let action = encode_action(&amp;space.actions[index]).map_err(failure)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>        let mut choice_prefix = Vec::new();</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>        let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(seed, index as u64));</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>        let mut fork = game.fork_unobserved();</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>        counts.forks += 1;</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>        let mut entered_payment = false;</td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>        let mut walk = || -&gt; Result&lt;(), String&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>            fork.step(index).map_err(|error| error.to_string())?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>            while let Some(next) = active_space(&amp;fork)? {</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>                if next.kind == ActionSpaceKind::Priority</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The only stop conditions are public: game over, <code>Priority</code>, or the 16-choice cap.</td></tr>
+<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>                    || choice_prefix.len() == MAX_FOLLOW_UP_CHOICES</td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>                {</td></tr>
+<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>                    break;</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>                // Payment queries measure coverage only. Suspensions can hide a cost.</td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>                if fork.paying().is_some() || fork.pending_receipt().is_some() {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Counting only. A gap in these queries undercounts and cannot end a walk.</td></tr>
+<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>                    counts.payment_entries += usize::from(!entered_payment);</td></tr>
+<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>                    entered_payment = true;</td></tr>
+<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>                    counts.payment_decisions += 1;</td></tr>
+<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td>                let choice = rng.gen_range(0..next.actions.len());</td></tr>
+<tr class="lf-add lf-code-row" data-line="134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign">+</td><td>                choice_prefix.push(encode_action(&amp;next.actions[choice])?);</td></tr>
+<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td>                counts.follow_up_choices += 1;</td></tr>
+<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>                fork.step(choice).map_err(|error| error.to_string())?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="138"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign">+</td><td>            Ok(())</td></tr>
+<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>        walk().map_err(|error| PriorityOfferFailure {</td></tr>
+<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>            seed,</td></tr>
+<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>            step,</td></tr>
+<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td>            offer_index: Some(index),</td></tr>
+<tr class="lf-add lf-code-row" data-line="144"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign">+</td><td>            action,</td></tr>
+<tr class="lf-add lf-code-row" data-line="145"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign">+</td><td>            choice_prefix,</td></tr>
+<tr class="lf-add lf-code-row" data-line="146"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign">+</td><td>            error,</td></tr>
+<tr class="lf-add lf-code-row" data-line="147"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign">+</td><td>        })?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td>    }</td></tr>
+</tbody></table></div></div>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Stop the walk at the next Priority space; delete the stage predicates</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. Three tests changed after the last build and have not run</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work.</em> Applied to <code>plan.md</code> (noun inventory, walk rule, payment counters). Reversible: it is a loop condition in a test harness.</p>
+  <p>
+    <em>This work, deferred to CI.</em> <code>dragonfly_swarm_prices_flashback_after_the_move_or_after_floating</code> and
+    <code>flashback_walk_continues_from_sacrifice_to_mana</code> were corrected after two controls failed on a forced
+    payment that publishes no decision, and <code>priority_offer_probe_still_forks_at_the_last_interval</code> is new.
+    This review waited 240 s for <code>/tmp/manabot-native-build.lock</code> and did not get it. CI's
+    <code>verify_plan.py rust-suite</code> runs all engine lib tests, so a wrong control shows there. If one fails, fix
+    the test's board, not the probe: the walk rule does not depend on which payments are forced.
+  </p>
 </div>
-  <div data-choice="f1" data-label="1. Stop the walk at the next Priority space; delete the stage predicates">
+  <div data-choice="f1" data-label="1. Three tests changed after the last build and have not run">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1381,34 +1447,24 @@ while !fork.is_game_over()
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Drop the 32-fork per-case budget; derive the fixture bound</span>
+    <span class="lf-decision-title">2. The README&#39;s nextest filter skips the two runner tests</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <em>This work.</em> A first-come budget is spent by whichever samples come first. <code>#1348</code> needs seven lands
-    and a four-card graveyard; <code>780738</code> needs a stocked graveyard. Those boards appear late, after an early-turn
-    budget can already be gone. The plan now gives every sample the same allowance
-    (<code>MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE = 4</code>), so a 512-command case is bounded at
-    <code>(512 / 16 + 2) × 4 = 136</code> forks with no counter in <code>run_case</code>. Pass 1 measures debug runtime
-    and lowers the per-sample number if needed. The early-exhaustion claim is structural, not measured: no build was run in this review.
+    <em>This work, one word, below the iterate bar.</em> <code>test(priority_offers)</code> matches the module
+    <code>conformance::priority_offers::tests</code> but not <code>priority_offer_probe_*</code> in
+    <code>conformance::bounded::tests</code>. <code>test(priority_offer)</code> matches both. CI is unaffected because it
+    runs the whole suite.
   </p>
-  <div class="lf-codeblock" data-path="managym/src/conformance/bounded.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/conformance/bounded.rs</span><span class="lf-codeblock-range">:353-364</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>        let mut sample = |game: &amp;Game, commands: usize| -&gt; Result&lt;(), String&gt; {</td></tr>
-<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>            let seed = mix_seed(case.choice_seed, commands as u64);</td></tr>
-<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>            check_sampled_proposals(game, seed, commands)?;</td></tr>
-<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>            #[cfg(test)]</td></tr>
-<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>            if tests::FAIL_PROBE_SEED.get() == Some(seed) {</td></tr>
-<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td>                return Err(format!(</td></tr>
-<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>                    &quot;differential replacement after {commands} commands: injected probe failure&quot;</td></tr>
-<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>                ));</td></tr>
-<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>            probe_samples += 1;</td></tr>
-<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>            Ok(())</td></tr>
-<tr class="lf-code-row" data-line="364"><td class="lf-ln lf-ln-single">364</td><td>        };</td></tr>
+  <div class="lf-codeblock" data-path="managym/README.md"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/README.md</span><span class="lf-codeblock-range">:1311-1314</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1311"><td class="lf-ln lf-ln-single">1311</td><td>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \</td></tr>
+<tr class="lf-code-row" data-line="1312"><td class="lf-ln lf-ln-single">1312</td><td>  --profile ci --test-threads 2 --ignore-default-filter \</td></tr>
+<tr class="lf-code-row" data-line="1313"><td class="lf-ln lf-ln-single">1313</td><td>  -E &#39;test(differential) | test(priority_offers) | binary(semantic_conformance_tests)&#39;</td></tr>
+<tr class="lf-code-row" data-line="1314"><td class="lf-ln lf-ln-single">1314</td><td>```</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f2" data-label="2. Drop the 32-fork per-case budget; derive the fixture bound">
+  <div data-choice="f2" data-label="2. The README&#39;s nextest filter skips the two runner tests">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1418,50 +1474,17 @@ while !fork.is_game_over()
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Share the #1348 and 780738 boards instead of rebuilding them</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. The empty-action-space message is spelled in two places</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <em>This work.</em> <code>audience_flashback(forests)</code> is the Dragonfly Swarm board and already takes the
-    6-versus-7 Forest switch the plan wants. The Tome Blast board sits inline in one test and needs extracting.
-    Cost: three <code>pub(crate) mod</code> edits under <code>#[cfg(test)]</code> and one helper.
+    <em>Note, separate outcome (small).</em> <code>flow/tick.rs:168</code> and <code>active_space</code> format the same
+    string. The probe needs its own check because a priority state handed to it can already be empty and a fork never
+    ticks before its first step. Sharing would mean a <code>pub(crate)</code> engine query for one conformance caller.
   </p>
-  <div class="lf-codeblock" data-path="managym/src/flow/mana/tests/manual_payment/coupled_boards.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/tests/manual_payment/coupled_boards.rs</span><span class="lf-codeblock-range">:128-158</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>fn graveyard_spell&lt;const N: usize&gt;(name: &amp;str, deck: [(&amp;str, usize); N]) -&gt; (Game, ObjectId) {</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    let mut game = payment_game(365, deck);</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>    game.keep_opening_hands();</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>    let card = only_card_in_main(&amp;mut game, PAYER, name);</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>    let spell = game.move_object(card, ZoneType::Graveyard);</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    (game, spell)</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td></td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>fn audience_flashback(forests: usize) -&gt; (Game, ObjectId, PermanentId, PermanentId) {</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>    let (mut game, spell) = graveyard_spell(</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>        &quot;Fire Nation Attacks&quot;,</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        [</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>            (&quot;Forest&quot;, 33),</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>            (&quot;Mountain&quot;, 1),</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>            (&quot;Dragonfly Swarm&quot;, 1),</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>            (&quot;Raucous Audience&quot;, 1),</td></tr>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>            (&quot;Firebending Lesson&quot;, 3),</td></tr>
-<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>            (&quot;Fire Nation Attacks&quot;, 1),</td></tr>
-<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>        ],</td></tr>
-<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>    for _ in 0..3 {</td></tr>
-<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>        put_in_graveyard(&amp;mut game, &quot;Firebending Lesson&quot;);</td></tr>
-<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td>    let swarm = put(&amp;mut game, &quot;Dragonfly Swarm&quot;);</td></tr>
-<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>    let audience = put(&amp;mut game, &quot;Raucous Audience&quot;);</td></tr>
-<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>    put(&amp;mut game, &quot;Mountain&quot;);</td></tr>
-<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>    for _ in 0..forests {</td></tr>
-<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>        put(&amp;mut game, &quot;Forest&quot;);</td></tr>
-<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>    game.scenario_refresh_priority().unwrap();</td></tr>
-<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>    assert_eq!(game.characteristics(swarm).power, 4);</td></tr>
-</tbody></table></div></div>
 </div>
-  <div data-choice="f3" data-label="3. Share the #1348 and 780738 boards instead of rebuilding them">
+  <div data-choice="f3" data-label="3. The empty-action-space message is spelled in two places">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1471,18 +1494,17 @@ while !fork.is_game_over()
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. The forged-offer control may not fail with the old crash string</span>
+    <span class="lf-decision-title">4. PriorityOfferFailure has two shapes in one struct</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <em>Note, this work.</em> The acceptance text expects <code>"empty non-terminal action space: PayOrNot"</code>.
-    Since <code data-no-check>14820c1455</code> the cast path announces the spell on a fork before pricing, so a forged
-    flashback cast may be rejected earlier with a different <code>AgentError</code>. Unverified until the test runs.
-    The plan now says: assert what the engine returns, and never loosen the engine to bring the crash back.
+    <em>Note.</em> A failure before any fork carries <code>offer_index: None</code>, <code>action: Null</code> and an
+    empty prefix. Only <code>Display</code> reads the type and it is private to <code>conformance/</code>. An enum would
+    be tidier and changes no receipt text.
   </p>
 </div>
-  <div data-choice="f4" data-label="4. The forged-offer control may not fail with the old crash string">
+  <div data-choice="f4" data-label="4. PriorityOfferFailure has two shapes in one struct">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1492,17 +1514,17 @@ while !fork.is_game_over()
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. pending_receipt() does not see a payment held in RootCompletion::CostStep</span>
+    <span class="lf-decision-title">5. Debug fuzz runtime has no clean baseline</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <em>Note, separate outcome (small).</em> A sacrifice cost interrupted by a replacement choice carries its
-    <code>Payment</code> in the root, not in a <code>Decision</code>, so the count can run low there. It only matters
-    if <code>payment_decisions</code> ever gates something. Deferred in <code>plan.md</code>.
+    <em>Deferred to CI.</em> The recorded run took 137.98 s wall and 40.68 s CPU on a busy host, with no pre-change
+    number from the same host. The CI step's elapsed time against its job timeout is the real reading. If it is
+    material, lower <code>MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE</code>; do not bring back a case budget.
   </p>
 </div>
-  <div data-choice="f5" data-label="5. pending_receipt() does not see a payment held in RootCompletion::CostStep">
+  <div data-choice="f5" data-label="5. Debug fuzz runtime has no clean baseline">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1512,17 +1534,16 @@ while !fork.is_game_over()
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">6. priority_probe_due may be unnecessary</span>
+    <span class="lf-decision-title">6. pending_receipt() still misses a payment held in RootCompletion::CostStep</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <em>Note, this work.</em> The flag defers a probe when a sample boundary is not a <code>Priority</code> state.
-    It is one boolean and replay-safe as long as the seed comes from the <code>commands</code> count at discharge
-    (now stated in the plan). If Pass 1 shows most boundaries are already <code>Priority</code>, delete it.
+    <em>Note, separate outcome (small).</em> Unchanged from the plan pass. It only lowers <code>payment_decisions</code>,
+    which gates nothing.
   </p>
 </div>
-  <div data-choice="f6" data-label="6. priority_probe_due may be unnecessary">
+  <div data-choice="f6" data-label="6. pending_receipt() still misses a payment held in RootCompletion::CostStep">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1531,9 +1552,9 @@ while !fork.is_game_over()
 
 
 <h2>Open questions</h2>
-<p>None that cannot be undone. No wire format, receipt schema, public API, or CI workflow changes. Assumptions are in <code>.lf/scratch/questions.md</code>.</p>
+<p>None that cannot be undone. No wire format, receipt schema, public API, or CI workflow changed.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"b6fd14"},"steer":{"kind":"work","work_id":"b6fd142c-d18a-8fd5-851b-3a066c667700"},"operations":[],"images":[],"base":"69267e7bd78138679a85ee343a88c67bf82fd0a9","head":"69267e7bd7","path":".lf/scratch/concept-review.html","build_id":"114161352e1ba218","controls":[{"kind":"choice","id":"f1","label":"1. Stop the walk at the next Priority space; delete the stage predicates","reference":"`.lf/scratch/concept-review.html` § 1. Stop the walk at the next Priority space; delete the stage predicates: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. Drop the 32-fork per-case budget; derive the fixture bound","reference":"`.lf/scratch/concept-review.html` § 2. Drop the 32-fork per-case budget; derive the fixture bound: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Share the #1348 and 780738 boards instead of rebuilding them","reference":"`.lf/scratch/concept-review.html` § 3. Share the #1348 and 780738 boards instead of rebuilding them: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. The forged-offer control may not fail with the old crash string","reference":"`.lf/scratch/concept-review.html` § 4. The forged-offer control may not fail with the old crash string: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"5. pending_receipt() does not see a payment held in RootCompletion::CostStep","reference":"`.lf/scratch/concept-review.html` § 5. pending_receipt() does not see a payment held in RootCompletion::CostStep: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"6. priority_probe_due may be unnecessary","reference":"`.lf/scratch/concept-review.html` § 6. priority_probe_due may be unnecessary: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":82,"min_revision":82}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"b6fd14"},"steer":{"kind":"work","work_id":"b6fd142c-d18a-8fd5-851b-3a066c667700"},"operations":[],"images":[],"base":"6fbb8d28ee4d0d6bdfb29c3f3bf2138dcd770ce3","head":"b01e08b8f3","path":".lf/scratch/concept-review.html","build_id":"db41e87eb7bc5a2a","controls":[{"kind":"choice","id":"f1","label":"1. Three tests changed after the last build and have not run","reference":"`.lf/scratch/concept-review.html` § 1. Three tests changed after the last build and have not run: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. The README's nextest filter skips the two runner tests","reference":"`.lf/scratch/concept-review.html` § 2. The README's nextest filter skips the two runner tests: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. The empty-action-space message is spelled in two places","reference":"`.lf/scratch/concept-review.html` § 3. The empty-action-space message is spelled in two places: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. PriorityOfferFailure has two shapes in one struct","reference":"`.lf/scratch/concept-review.html` § 4. PriorityOfferFailure has two shapes in one struct: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"5. Debug fuzz runtime has no clean baseline","reference":"`.lf/scratch/concept-review.html` § 5. Debug fuzz runtime has no clean baseline: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"6. pending_receipt() still misses a payment held in RootCompletion::CostStep","reference":"`.lf/scratch/concept-review.html` § 6. pending_receipt() still misses a payment held in RootCompletion::CostStep: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":82,"min_revision":82}}</script>
 <script>
 (function () {
   "use strict";

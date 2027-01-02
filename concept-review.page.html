@@ -1,174 +1,166 @@
-<h1>Concept review: sampled priority-offer probe (<code>b6fd14</code>, plan pass)</h1>
+<h1>Concept review: sampled priority-offer probe (<code>b6fd14</code>, built pass 1)</h1>
 
 <p>
   Area: <code>managym/src/conformance/</code> and the cast-time payment pipeline it probes, as run by the CI
-  <code>semantic-conformance</code> job (<code>fuzz --cases 32 --max-commands 512</code>) and nightly <code>coverage</code>.
-  No probe code exists yet, so this reviews the plan against the engine at <code data-no-check>69267e7bd7</code>.
-  Three concept fixes are already applied to <code>.lf/scratch/plan.md</code>; nothing blocks the build.
+  <code>semantic-conformance</code> job (<code>fuzz --cases 32 --max-commands 512</code>), nightly <code>coverage</code>,
+  and <code>semantic_conformance replay</code> on one developer laptop. Reviewed at <code data-no-check>b01e08b8f3</code>.
+  The built probe matches the plan's concepts. Nothing meets the bar for another implement pass.
+  Three tests were edited after the last build and have not run: the shared native build lock was held by other Tasks
+  for this whole review, so they are left to CI's <code>rust-suite</code>.
 </p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain concept</th><th>Where the code owns it</th><th>Plan before this review</th><th>Verdict</th></tr></thead>
+  <thead><tr><th>Domain concept</th><th>Where the code owns it</th><th>Built</th><th>Verdict</th></tr></thead>
   <tbody>
     <tr>
-      <td>A priority offer (CR 117.1: cast or activate)</td>
-      <td><code>ActionSpaceKind::Priority</code> with <code>Action::CastSpell | ActivateAbility | ActivateCardAbility</code></td>
-      <td>Same three actions at <code>Priority</code></td>
+      <td>A priority offer (CR 117.1)</td>
+      <td><code>ActionSpaceKind::Priority</code> with <code>CastSpell | ActivateAbility | ActivateCardAbility</code></td>
+      <td>One <code>matches!</code> in <code>check_priority_offers</code></td>
       <td>Aligned</td>
     </tr>
     <tr>
       <td>A hypothetical that leaves the game untouched</td>
-      <td><code>Game::fork_unobserved</code> (drops stats, coverage and viewer sinks)</td>
-      <td>Same</td>
+      <td><code>Game::fork_unobserved</code></td>
+      <td>One fork per offer; every test compares <code>checkpoint(game)</code> before and after</td>
       <td>Aligned</td>
     </tr>
     <tr>
       <td>"The cost is still being paid" (CR 601.2f–h)</td>
-      <td><code>Game::paying()</code> and <code>Game::pending_receipt()</code> in <code>flow/payment.rs</code></td>
-      <td>A new match in <code>conformance/</code> on three <code>RootCompletion</code> and four <code>Decision</code> variants</td>
-      <td><strong>Mismatch</strong>: third spelling, already incomplete. Fixed in plan.</td>
+      <td><code>Game::paying()</code>, <code>Game::pending_receipt()</code></td>
+      <td>Read only to count. The walk stops on the published <code>Priority</code> space. No <code>Decision</code> or <code>RootCompletion</code> match in <code>conformance/</code></td>
+      <td>Aligned</td>
     </tr>
     <tr>
       <td>"Bounded per fixture"</td>
-      <td><code>PROBE_INTERVAL = 16</code> already bounds samples per case</td>
-      <td>A second, first-come counter: 32 forks per case</td>
-      <td><strong>Mismatch</strong>: the budget follows command order, not the game. Fixed in plan.</td>
+      <td><code>PROBE_INTERVAL</code> × <code>MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE</code></td>
+      <td>No per-case counter; <code>last_priority_probe</code> only stops a double probe</td>
+      <td>Aligned</td>
     </tr>
     <tr>
       <td>The <code>#1348</code> and <code>780738</code> boards</td>
-      <td><code>audience_flashback</code> and the Tome Blast board in <code>coupled_boards.rs</code></td>
-      <td>Build both again inside <code>priority_offers.rs</code></td>
-      <td><strong>Split</strong>: two copies of one board. Fixed in plan.</td>
+      <td><code>audience_flashback</code>, <code>rubble_flashback</code> in <code>coupled_boards.rs</code></td>
+      <td>Imported, not rebuilt. The original Rubble Rouser test still runs on the same board</td>
+      <td>Aligned</td>
     </tr>
     <tr>
       <td>A replayable failure</td>
-      <td><code>FailureReceipt</code> (<code>schema_version = 3</code>) and its <code>action_tape</code></td>
-      <td>Error text carried in <code>error</code>; no schema change</td>
+      <td><code>FailureReceipt</code> (<code>schema_version = 3</code>)</td>
+      <td><code>PriorityOfferFailure</code> is formatted into <code>error</code>; replay reruns the tape through the same <code>run_case</code></td>
       <td>Aligned</td>
     </tr>
     <tr>
-      <td>The other sampled probe</td>
-      <td><code>check_sampled_proposals</code>, called from <code>sample</code> in <code>run_case</code></td>
-      <td>Kept separate; the new probe is called beside it</td>
-      <td>Aligned</td>
+      <td>"A non-terminal game must publish a non-empty action space"</td>
+      <td><code>flow/tick.rs</code> raises it as an <code>AgentError</code></td>
+      <td><code>active_space</code> in the probe spells the same message a second time</td>
+      <td>Small split, see finding 3</td>
+    </tr>
+    <tr>
+      <td>A sample boundary</td>
+      <td><code>sample</code> closure in <code>run_case</code></td>
+      <td>One closure now serves two cadences, see below</td>
+      <td>Works; the densest spot in the change</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Review targets</h2>
-<p><code>plan.md</code> had no <code>## Review targets</code> section: this is the first review and there is no code to hold to targets. None added, because every finding was fixable in the plan.</p>
-
-<h2>Biggest mismatch: the probe re-derives "paying" from engine internals</h2>
-
 <p>
-  The kickoff plan decided when to stop walking a fork by classifying its stage. The payment stage was a hand-written
-  list of variants living in the test harness. The engine already answers that question, and its answer lists a variant the plan's does not:
+  <code>plan.md</code> has no <code>## Review targets</code> section and this pass adds none. The plan-pass fixes
+  (walk to <code>Priority</code>, no case budget, shared boards) are all present in the code.
 </p>
 
-<lf-file path="managym/src/flow/payment.rs" lines="4414-4429"></lf-file>
+<h2>Biggest mismatch: one <code>sample</code> closure, two cadences</h2>
 
 <p>
-  <code>Decision::Behold</code> is a cast-time additional cost. Under the plan's list a fork suspended on it counts as
-  "exited early", the probe checks one action space and stops, and the run reports a pass. Every future cost-bearing
-  variant fails the same quiet way.
+  The replacement probe runs exactly on a boundary. The priority probe runs on the first <code>Priority</code> space at or
+  after a boundary. Both now live in one closure that is called after every command and decides which half is due.
 </p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <p><strong>Proposed by kickoff (not built)</strong></p>
-    <pre><code>// conformance/priority_offers.rs
-let immediate = matches!(fork.pending_choice.as_ref(),
-    Some(c) if !matches!(c, PendingChoice::Pay { .. }));
-let payment = matches!(fork.pending_choice, Some(PendingChoice::Pay { .. }))
-    || fork.state.suspended_decision.as_ref().is_some_and(|s| {
-        matches!(s.execution.root,
-            RootCompletion::CostStep { .. }
-          | RootCompletion::Paid { .. }
-          | RootCompletion::Activated { .. })
-        || s.decisions().any(|d| matches!(d,
-            Decision::Payment(_) | Decision::ManaSpend { .. }
-          | Decision::ManaUpfront { .. } | Decision::ManaChoice { .. }))
-    });
-// stop when !immediate &amp;&amp; !payment
-// caps: MAX_IMMEDIATE_CHOICE_STEPS = 32, MAX_PAYMENT_DECISIONS = 8</code></pre>
+    <p><strong>Base: called only on a boundary</strong></p>
+    <lf-file path="managym/src/conformance/bounded.rs" lines="353-364" rev="base"></lf-file>
   </div>
   <div slot="after">
-    <p><strong>Proposed by this review (now in plan.md)</strong></p>
-    <pre><code>// conformance/priority_offers.rs
-// Walk on the published fact; count with the engine's own queries.
-while !fork.is_game_over()
-    &amp;&amp; space.kind != ActionSpaceKind::Priority
-    &amp;&amp; choices &lt; MAX_FOLLOW_UP_CHOICES   // 16
-{
-    let paying = fork.paying().is_some()
-        || fork.pending_receipt().is_some();
-    counts.payment_decisions += paying as usize;
-    // seeded choice, push onto choice_prefix, fork.step(choice)
-}</code></pre>
+    <p><strong>Now: called every command, with a <code>final_sample</code> flag</strong></p>
+    <lf-file path="managym/src/conformance/bounded.rs" lines="355-388"></lf-file>
   </div>
 </lf-component>
 
 <p>
-  What this buys: no variant list in <code>conformance/</code>, one cap instead of two, and a gap in the engine's
-  queries can only undercount <code>payment_decisions</code>. It can no longer end a walk early.
-  What it costs: when trivial skipping auto-passes after the cast, the walk follows the spell into its resolution
-  choices until <code>Priority</code> or 16 choices. An <code>AgentError</code> there is still an engine bug, and the
-  reported <code>action</code> plus <code>choice_prefix</code> still replays it.
+  Traced by hand, the rule holds in each case that matters:
 </p>
+<ul>
+  <li>Opening mulligans: boundary 0 is off-priority, <code>last_priority_probe</code> stays <code>None</code>, and the first priority state is probed with the seed of its own command count.</li>
+  <li>A boundary on priority: both probes run once, and commands 1–15 after it return early.</li>
+  <li>A deferred probe at command <em>n</em>, tape ends at <em>n</em>: the final sample runs the replacement probe and skips the second fork.</li>
+  <li>Replay: <code>replay_failure_with</code> reruns the tape through this same closure, so the seed and the deferral reproduce.</li>
+</ul>
+<p>
+  Recommendation: leave it. Splitting it into two closures would need <code>last_priority_probe</code> shared between them
+  and buys nothing a caller can see. The 512-command regression test pins the behaviour a first-come budget would break.
+</p>
+
+<lf-diff path="managym/src/conformance/priority_offers.rs" lines="112-148">
+  <lf-note line="122">The only stop conditions are public: game over, <code>Priority</code>, or the 16-choice cap.</lf-note>
+  <lf-note line="128">Counting only. A gap in these queries undercounts and cannot end a walk.</lf-note>
+</lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Stop the walk at the next Priority space; delete the stage predicates" recommendation="Fix here">
-  <p><em>This work.</em> Applied to <code>plan.md</code> (noun inventory, walk rule, payment counters). Reversible: it is a loop condition in a test harness.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. Drop the 32-fork per-case budget; derive the fixture bound" recommendation="Fix here">
+<lf-component name="decision" id="f1" title="1. Three tests changed after the last build and have not run" recommendation="Drop">
   <p>
-    <em>This work.</em> A first-come budget is spent by whichever samples come first. <code>#1348</code> needs seven lands
-    and a four-card graveyard; <code>780738</code> needs a stocked graveyard. Those boards appear late, after an early-turn
-    budget can already be gone. The plan now gives every sample the same allowance
-    (<code>MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE = 4</code>), so a 512-command case is bounded at
-    <code>(512 / 16 + 2) × 4 = 136</code> forks with no counter in <code>run_case</code>. Pass 1 measures debug runtime
-    and lowers the per-sample number if needed. The early-exhaustion claim is structural, not measured: no build was run in this review.
-  </p>
-  <lf-file path="managym/src/conformance/bounded.rs" lines="353-364"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Share the #1348 and 780738 boards instead of rebuilding them" recommendation="Fix here">
-  <p>
-    <em>This work.</em> <code>audience_flashback(forests)</code> is the Dragonfly Swarm board and already takes the
-    6-versus-7 Forest switch the plan wants. The Tome Blast board sits inline in one test and needs extracting.
-    Cost: three <code>pub(crate) mod</code> edits under <code>#[cfg(test)]</code> and one helper.
-  </p>
-  <lf-file path="managym/src/flow/mana/tests/manual_payment/coupled_boards.rs" lines="128-158"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. The forged-offer control may not fail with the old crash string" recommendation="Drop">
-  <p>
-    <em>Note, this work.</em> The acceptance text expects <code>"empty non-terminal action space: PayOrNot"</code>.
-    Since <code data-no-check>14820c1455</code> the cast path announces the spell on a fork before pricing, so a forged
-    flashback cast may be rejected earlier with a different <code>AgentError</code>. Unverified until the test runs.
-    The plan now says: assert what the engine returns, and never loosen the engine to bring the crash back.
+    <em>This work, deferred to CI.</em> <code>dragonfly_swarm_prices_flashback_after_the_move_or_after_floating</code> and
+    <code>flashback_walk_continues_from_sacrifice_to_mana</code> were corrected after two controls failed on a forced
+    payment that publishes no decision, and <code>priority_offer_probe_still_forks_at_the_last_interval</code> is new.
+    This review waited 240 s for <code>/tmp/manabot-native-build.lock</code> and did not get it. CI's
+    <code>verify_plan.py rust-suite</code> runs all engine lib tests, so a wrong control shows there. If one fails, fix
+    the test's board, not the probe: the walk rule does not depend on which payments are forced.
   </p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. pending_receipt() does not see a payment held in RootCompletion::CostStep" recommendation="Drop">
+<lf-component name="decision" id="f2" title="2. The README's nextest filter skips the two runner tests" recommendation="Fix here">
   <p>
-    <em>Note, separate outcome (small).</em> A sacrifice cost interrupted by a replacement choice carries its
-    <code>Payment</code> in the root, not in a <code>Decision</code>, so the count can run low there. It only matters
-    if <code>payment_decisions</code> ever gates something. Deferred in <code>plan.md</code>.
+    <em>This work, one word, below the iterate bar.</em> <code>test(priority_offers)</code> matches the module
+    <code>conformance::priority_offers::tests</code> but not <code>priority_offer_probe_*</code> in
+    <code>conformance::bounded::tests</code>. <code>test(priority_offer)</code> matches both. CI is unaffected because it
+    runs the whole suite.
+  </p>
+  <lf-file path="managym/README.md" lines="1311-1314"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. The empty-action-space message is spelled in two places" recommendation="Drop">
+  <p>
+    <em>Note, separate outcome (small).</em> <code>flow/tick.rs:168</code> and <code>active_space</code> format the same
+    string. The probe needs its own check because a priority state handed to it can already be empty and a fork never
+    ticks before its first step. Sharing would mean a <code>pub(crate)</code> engine query for one conformance caller.
   </p>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="6. priority_probe_due may be unnecessary" recommendation="Drop">
+<lf-component name="decision" id="f4" title="4. PriorityOfferFailure has two shapes in one struct" recommendation="Drop">
   <p>
-    <em>Note, this work.</em> The flag defers a probe when a sample boundary is not a <code>Priority</code> state.
-    It is one boolean and replay-safe as long as the seed comes from the <code>commands</code> count at discharge
-    (now stated in the plan). If Pass 1 shows most boundaries are already <code>Priority</code>, delete it.
+    <em>Note.</em> A failure before any fork carries <code>offer_index: None</code>, <code>action: Null</code> and an
+    empty prefix. Only <code>Display</code> reads the type and it is private to <code>conformance/</code>. An enum would
+    be tidier and changes no receipt text.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Debug fuzz runtime has no clean baseline" recommendation="Drop">
+  <p>
+    <em>Deferred to CI.</em> The recorded run took 137.98 s wall and 40.68 s CPU on a busy host, with no pre-change
+    number from the same host. The CI step's elapsed time against its job timeout is the real reading. If it is
+    material, lower <code>MAX_PRIORITY_OFFER_FORKS_PER_SAMPLE</code>; do not bring back a case budget.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. pending_receipt() still misses a payment held in RootCompletion::CostStep" recommendation="Drop">
+  <p>
+    <em>Note, separate outcome (small).</em> Unchanged from the plan pass. It only lowers <code>payment_decisions</code>,
+    which gates nothing.
   </p>
 </lf-component>
 
 <h2>Open questions</h2>
-<p>None that cannot be undone. No wire format, receipt schema, public API, or CI workflow changes. Assumptions are in <code>.lf/scratch/questions.md</code>.</p>
+<p>None that cannot be undone. No wire format, receipt schema, public API, or CI workflow changed.</p>

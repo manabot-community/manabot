@@ -1,0 +1,45 @@
+<h1>QA: sampled priority-offer probe</h1>
+<p><strong>The probe works through the real CLI. On this Mac it also pushes two full-catalog cases past the 30 s per-step limit, so the nightly may go red after merge.</strong> All runs used a debug <code>semantic_conformance</code> build of <code>cbdcee4d4f</code>. No product code changed.</p>
+
+<h2>Still broken, worst first</h2>
+<ol>
+<li><strong><code>bro.transmogrant_altar</code>: over 30 s in one step, probe on only.</strong> With the probe off the case takes 3 s. With it on and a 280 s limit it finishes, using 39 s of CPU. The probe casts into a payment where the mana solver (<code>CoupledSearch</code>) stalls. A player can make the same choices.</li>
+<li><strong><code>hob.bolgs_company</code>: same symptom, probe on only.</strong> With the probe off it passes (167 s of CPU). Not traced.</li>
+<li><strong>The timeout message names no offer.</strong> It reads <code>timeout: step exceeded 30000 ms</code>. <code>replay</code> reproduces it, but the action tape does not contain the probe's offer or choices. I needed a temporary trace build to find them.</li>
+<li><strong>Older timeouts, probe off:</strong> <code>mkm.cryptex</code> and <code>tdm.krumar_initiate</code>.</li>
+</ol>
+<p>Items 1 and 2 are filed as <code>bce69c</code> (Linear sync pending). I did not lower the probe's 4-fork or 16-choice bounds to hide them.</p>
+<p><strong>Not measured: CI.</strong> Main's nightly was green on 2027-01-01 with 0 failures, on an older main. Cryptex also times out here with the probe off, so the CI runner or newer code may differ from this Mac. The host was loaded throughout (load average 4 to 15).</p>
+
+<div data-choice="merge" data-label="Merge with the nightly risk?">
+<p>Merge now and fix the solver under bce69c, or hold?</p>
+<button data-value="merge">Merge; fix under bce69c</button>
+<button data-value="hold">Hold until the two cases pass</button>
+</div>
+
+<h2>What works</h2>
+<table>
+<tr><th>Scenario</th><th>Result</th></tr>
+<tr><td>CI fuzz: seed 24301, 32 cases, cap 512</td><td>6845 commands, passed, 54 s</td></tr>
+<tr><td><code>coverage --sets jou</code></td><td>6 cases, 1203 commands, 0 failures, 6 s</td></tr>
+<tr><td>Full catalog, cap 128, seed 24301, in groups of sets</td><td>No <code>AgentError</code> or empty action space. Four per-step timeouts, listed above. <code>sld</code> alone was not run to completion as a set; its reprints run under their home sets.</td></tr>
+<tr><td>Cost on 211 cards</td><td>+13% retired instructions (262G to 297G), same 28278 commands, same peak memory</td></tr>
+</table>
+
+<h2>A caught bug, end to end</h2>
+<p>I temporarily made every priced spell look affordable, ran <code>fuzz</code>, replayed the receipt, then replayed it on the unbroken build.</p>
+<pre>fuzz case 0 failed: priority offer after 9 commands (seed=978591040274914110, offer_index=0,
+  action={"CastSpell":{"card":38,"player":0}}, choice_prefix=[]):
+  empty non-terminal action space: PayOrNot; replay f-fault/case-0000-...json
+
+$ semantic_conformance replay f-fault/case-0000-...json      # broken build
+reproduced failure at step 8: priority offer after 9 commands (...): PayOrNot
+$ semantic_conformance replay f-fault/case-0000-...json      # fixed build
+... no longer reproduces</pre>
+
+<h2>Not covered</h2>
+<ul>
+<li>Second seed for the full catalog.</li>
+<li><code>check_loopflow_workflows.py</code> fails here because the installed <code>lf</code> rejects <code>lf list skill --json</code>. The 13 context-doc tests pass after the QA-note edit (<code>dde59a05f3</code>).</li>
+<li>Unit tests were not rerun; the plan records 12 passing at <code>cbdcee4d4f</code>.</li>
+</ul>
