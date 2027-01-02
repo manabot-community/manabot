@@ -1,0 +1,14 @@
+at: a68c0ebc6c6ce698a684b59c509b015732cdbd04
+first:
+  - path: managym/README.md
+    why: what the probe checks and how replay reads
+  - path: managym/src/conformance/priority_offers.rs
+    why: offer sampling, fork walk, fixture tests
+  - path: managym/src/conformance/bounded.rs
+    why: when the runner samples; replay and budget tests
+  - path: managym/src/conformance.rs
+    why: shared action encoding for failure reports
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: existing boards, now shared with the probe
+  - path: .lf/qa/semantic-conformance.md
+    why: notes for running full coverage locally
