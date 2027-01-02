@@ -133,6 +133,7 @@ describe('promptLine', () => {
     expect(line(modal('order_entry_choices'))).toBe('Choose which entering permanent to decide next');
     expect(line(modal('partition_piles'))).toBe('Put each card into the face-up or face-down pile (Appeal to Eirdu)');
     expect(line(modal('choose_pile'))).toBe('Choose which pile goes to hand (Appeal to Eirdu)');
+    expect(line(modal('turn_pile_face_up'))).toBe('Choose which pile to turn face up (Appeal to Eirdu)');
   });
 
   it('invites a land or a sorcery-speed spell only in your own main phase', () => {

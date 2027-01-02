@@ -3543,3 +3543,13 @@ fn vanishing_verse_rejects_colorless_and_multicolored_permanents() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
+
+#[test]
+fn curate_surveils_two_then_draws() {
+    let mut s = five_color_setup(&["Curate"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    let hand_before = hand(&s, 0).len();
+    cast(&mut s, "Curate");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+}

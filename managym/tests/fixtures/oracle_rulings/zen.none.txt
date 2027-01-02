@@ -6,3 +6,4 @@ zen.marsh_flats
 zen.misty_rainforest
 zen.scalding_tarn
 zen.verdant_catacombs
+zen.disfigure

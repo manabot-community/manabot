@@ -3355,6 +3355,7 @@ fn run(
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("footage-manifests" | "transformation-zones", "priority")
+                | (bro_spell_resolution::HOSTILE, "reveal" | "take")
                 | ("taste-exile" | "jar-hands" | "doomsday-exile", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
@@ -3380,6 +3381,7 @@ fn run(
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || recipe.state == bro_spell_resolution::HOSTILE
             || recipe.state == "bro_one_with_the_multiverse_multi_copy"
             || recipe.state == "otj-calamity"
             || blb_sorceries::STATES.iter().any(|s| s.name == recipe.state)

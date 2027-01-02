@@ -3847,6 +3847,10 @@ pub enum EffectValue {
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
+    /// Damage the resolution's latest damage instruction actually dealt,
+    /// after prevention (CR 120.3), read by "equal to the damage dealt this
+    /// way"; 0 outside a resolution.
+    DamageDealtThisWay,
     /// Amount from the event that triggered this ability (damage dealt or life lost).
     TriggeringAmount,
     /// Modes chosen for the modal spell that fired this cast trigger (CR 700.2d);
@@ -4929,6 +4933,11 @@ pub struct EachSelector {
     /// (CR 608.2h), checked against effective power (CR 613.1g).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_power: Option<Box<EffectValue>>,
+    /// "with the same name as that permanent" (CR 201.2a): the frame's
+    /// present primary target names the match. A nameless target
+    /// (face-down, CR 708.2) matches nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_name_as_target: bool,
     /// CR 106.7, evaluated on the permanent's current abilities.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub could_produce: Option<Color>,
@@ -4944,6 +4953,7 @@ impl EachSelector {
             exact_mana_value: None,
             max_toughness: None,
             min_power: None,
+            same_name_as_target: false,
             could_produce: None,
         }
     }
@@ -4979,6 +4989,9 @@ pub enum BoundController {
     /// targeting clause (CR 115.3, 608.2b): "deals 1 damage to each
     /// creature they control" after a later clause became active.
     TargetClause(usize),
+    /// The current controller of the frame's present primary target
+    /// permanent (CR 608.2b: nobody if it is no longer a legal target).
+    TargetController,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -5104,6 +5117,7 @@ impl ObjectSelector {
                     exact_mana_value: None,
                     max_toughness: None,
                     min_power: None,
+                    same_name_as_target: false,
                     could_produce: None,
                 } if except.as_ref() == expected => Some(clause),
                 _ => None,
@@ -5189,7 +5203,11 @@ impl ObjectSelector {
             | Self::TargetAndSameName(_)
             | Self::ClauseTarget(_)
             | Self::AllTargets => true,
-            Self::Each(each) => each.controller == Some(BoundController::TargetPlayer),
+            Self::Each(each) => {
+                each.controller == Some(BoundController::TargetPlayer)
+                    || each.controller == Some(BoundController::TargetController)
+                    || each.same_name_as_target
+            }
             Self::Players(who) => who.reads_target(),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads_target(),
             Self::Union(members) => members.iter().any(Self::reads_target),
@@ -6818,6 +6836,17 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         permanents_of: Option<PlayerSelector>,
     },
+    /// Exile the top `per_pile` cards of the controller's library face down
+    /// as a pile, then another `per_pile` as a second pile (CR 406.3, 608.2c:
+    /// two sequential exile batches, each looked at by the controller). The
+    /// controller turns one pile face up, then an opponent chooses a pile for
+    /// the controller's hand (CR 700.3); the other goes to their graveyard.
+    ///
+    /// Resolution runs the verb once per batch and once more for the pile
+    /// choice, carrying the settled piles in the scope's `exile_piles`.
+    ExileFaceDownPiles {
+        per_pile: usize,
+    },
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.
     Surveil {
@@ -8121,20 +8150,28 @@ impl ObjectSelector {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    same_name_as_target,
                     could_produce: _,
                 } = &**each;
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
                     Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
-                    Some(BoundController::TargetPlayer | BoundController::TargetClause(_)) => {
-                        Needs::FRAME
-                    }
+                    Some(
+                        BoundController::TargetPlayer
+                        | BoundController::TargetClause(_)
+                        | BoundController::TargetController,
+                    ) => Needs::FRAME,
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
                     }
                     Some(BoundController::DamagedBySourceInCombat) => {
                         Needs::FRAME.union(Needs::SOURCE)
                     }
+                };
+                let binding = if *same_name_as_target {
+                    binding.union(Needs::FRAME)
+                } else {
+                    binding
                 };
                 [exact_mana_value, max_mana_value, max_toughness, min_power]
                     .into_iter()
@@ -8220,6 +8257,7 @@ impl ObjectSelector {
                     max_mana_value,
                     max_toughness,
                     min_power,
+                    same_name_as_target: _,
                     could_produce: _,
                 } = &**each;
                 controller.map_or(ContextMask::NONE, |controller| controller.context_reads())
@@ -8267,7 +8305,10 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 ContextMask::SOURCE_RECORDED_STATE
             }
-            Self::TargetPlayer | Self::AffectedPlayer | Self::TargetClause(_) => ContextMask::NONE,
+            Self::TargetPlayer
+            | Self::AffectedPlayer
+            | Self::TargetClause(_)
+            | Self::TargetController => ContextMask::NONE,
             Self::TriggeringPlayer => ContextMask::TRIGGERING_EVENT_VALUE,
         }
     }
@@ -8824,6 +8865,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
@@ -9026,6 +9068,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
             | Self::Proliferate
@@ -9241,6 +9284,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
@@ -9449,6 +9493,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
@@ -9633,6 +9678,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
@@ -9830,6 +9876,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
+            | Self::ExileFaceDownPiles { .. }
             | Self::Surveil { .. }
             | Self::PutTopCardsInHand { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
@@ -10932,6 +10979,7 @@ impl EffectValue {
             Self::Fixed(_)
             | Self::ChosenNumber
             | Self::ExcessDamage
+            | Self::DamageDealtThisWay
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
@@ -11009,6 +11057,7 @@ impl EffectValue {
             | Self::ChosenNumber
             | Self::TargetDivision
             | Self::ExcessDamage
+            | Self::DamageDealtThisWay
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay

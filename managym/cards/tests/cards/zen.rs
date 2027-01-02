@@ -1647,3 +1647,15 @@ fn recast_journey_returns_only_its_second_target() {
     assert_eq!(zone_of(&s, bear), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
+
+#[test]
+fn disfigure_kills_a_two_toughness_creature() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Disfigure", "Gray Ogre"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Disfigure");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+}

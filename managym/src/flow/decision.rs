@@ -676,6 +676,9 @@ pub struct FrameResults {
     /// Excess damage (CR 120.4a) the latest damage instruction dealt to its
     /// creature, read by a later "the excess damage dealt this way".
     pub excess_damage: i32,
+    /// Damage the scope's latest damage instruction dealt (CR 120.3), read by
+    /// "the damage dealt this way".
+    pub damage_dealt: i32,
     /// Committed loss across all players in the scope's latest LoseLife.
     pub life_lost: i32,
     pub cards_drawn: i32,
@@ -731,6 +734,9 @@ pub struct FrameResults {
     pub chosen: Option<ObjectId>,
     /// The Army the scope's latest amass chose (CR 701.47c).
     pub amassed: Option<ObjectId>,
+    /// `Effect::ExileFaceDownPiles` progress: the cards each finished batch
+    /// left in exile (CR 400.7, 608.2c), `None` before its first batch.
+    pub exile_piles: Option<Vec<Vec<ObjectId>>>,
 }
 
 /// Retained progress of a resolving spell or ability.
@@ -1192,6 +1198,16 @@ fn reads_damaged_players(frame: &Frame) -> bool {
     })
 }
 
+/// "The damage dealt this way".
+fn reads_damage_dealt(frame: &Frame) -> bool {
+    queue_reads(frame, |node| {
+        matches!(
+            node.downcast_ref::<crate::state::ability::EffectValue>(),
+            Some(crate::state::ability::EffectValue::DamageDealtThisWay)
+        )
+    })
+}
+
 /// An object's power or toughness.
 pub(super) fn reads_power_or_toughness(frame: &Frame) -> bool {
     queue_reads(frame, |node| {
@@ -1609,6 +1625,12 @@ pub enum PileOutcome {
     HandOrGraveyard,
     /// Permanents on the battlefield: the chooser sacrifices the chosen pile.
     SacrificeChosen,
+    /// Two face-down exiled piles: the controller turns the chosen pile face
+    /// up (CR 406.3), then the outcome becomes `ExileHandOrGraveyard`.
+    ExileTurnFaceUp,
+    /// Two exiled piles: the chosen pile goes to the owner's hand, the other
+    /// to their graveyard.
+    ExileHandOrGraveyard,
 }
 
 impl PileOutcome {
@@ -2292,7 +2314,10 @@ impl Decision {
                 ..
             }
             | Self::ChoosePile {
-                outcome: PileOutcome::SacrificeChosen,
+                outcome:
+                    PileOutcome::SacrificeChosen
+                    | PileOutcome::ExileTurnFaceUp
+                    | PileOutcome::ExileHandOrGraveyard,
                 ..
             } => None,
             Self::PartitionPiles {
@@ -2368,9 +2393,14 @@ impl Decision {
     /// viewer's projection and both samplers read this one classification.
     pub fn publicly_revealed(&self) -> &[ObjectId] {
         match self {
-            // Battlefield permanents are already public.
+            // Battlefield permanents are already public, and exiled piles
+            // are owned by `FaceDownExile` (turned-up cards are public in
+            // exile), not by the decision.
             Self::ChoosePile {
-                outcome: PileOutcome::SacrificeChosen,
+                outcome:
+                    PileOutcome::SacrificeChosen
+                    | PileOutcome::ExileTurnFaceUp
+                    | PileOutcome::ExileHandOrGraveyard,
                 ..
             }
             | Self::PartitionPiles {
@@ -2426,6 +2456,10 @@ impl Decision {
                 ..
             } => &object_ids[*next..],
             _ if !self.publicly_revealed().is_empty() => self.publicly_revealed(),
+            Self::ChoosePile {
+                outcome: PileOutcome::ExileTurnFaceUp | PileOutcome::ExileHandOrGraveyard,
+                ..
+            } => &[],
             Self::ChoosePile { face_up, .. } => face_up,
             _ => self
                 .library_inspection()
@@ -3891,6 +3925,20 @@ impl Game {
                     .filter_map(|(_, result)| result.excess_damage)
                     .next_back()
                     .unwrap_or(0);
+                // Kept only for an instruction that asks, like `damaged_players`.
+                frame.results_mut().damage_dealt = if reads_damage_dealt(frame) {
+                    batch
+                        .events
+                        .iter()
+                        .zip(results)
+                        .filter(|(pending, _)| {
+                            measured.is_none_or(|index| index == pending.ordinal)
+                        })
+                        .map(|(_, result)| result.damage_dealt)
+                        .sum()
+                } else {
+                    0
+                };
                 frame.results_mut().damaged = batch
                     .events
                     .iter()
@@ -6572,6 +6620,50 @@ impl Game {
                     });
                 suspended.execution.batch =
                     Some(self.event_batch(EventBinding::OwnSacrifices, events));
+                self.run_execution(suspended.execution)
+            }
+            (
+                Decision::ChoosePile {
+                    owner,
+                    looked,
+                    face_up,
+                    outcome: PileOutcome::ExileTurnFaceUp,
+                    ..
+                },
+                Action::ChooseMode { mode, .. },
+            ) if *mode < 2 => {
+                let turned: Vec<_> = pile_members(looked, face_up, *mode).collect();
+                self.turn_exiled_face_up(&turned);
+                let owner = *owner;
+                suspended.decision = Decision::ChoosePile {
+                    player: self.next_player(owner),
+                    owner,
+                    public: false,
+                    outcome: PileOutcome::ExileHandOrGraveyard,
+                    looked: std::mem::take(looked),
+                    face_up: turned,
+                };
+                *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
+            }
+            (
+                Decision::ChoosePile {
+                    looked,
+                    face_up,
+                    outcome: PileOutcome::ExileHandOrGraveyard,
+                    ..
+                },
+                Action::ChooseMode { mode, .. },
+            ) if *mode < 2 => {
+                let events = looked.iter().map(|object| {
+                    let to = if face_up.contains(object) == (*mode == 0) {
+                        ZoneType::Hand
+                    } else {
+                        ZoneType::Graveyard
+                    };
+                    self.zone_move_proposal(*object, to, ZoneEntry::default())
+                });
+                suspended.execution.batch = Some(self.event_batch(EventBinding::moved(), events));
                 self.run_execution(suspended.execution)
             }
             (

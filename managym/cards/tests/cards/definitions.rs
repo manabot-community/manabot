@@ -1397,6 +1397,7 @@ impl TargetAudit {
                 | Effect::ManifestDread
                 | Effect::Cloak
                 | Effect::SeparatePiles { .. }
+                | Effect::ExileFaceDownPiles { .. }
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
                 | Effect::AddCounterOfEachKind { .. }
