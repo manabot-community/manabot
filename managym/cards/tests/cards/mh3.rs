@@ -7860,3 +7860,23 @@ fn sundering_eruption_with_an_illegal_target_does_nothing() {
     assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
     assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }
+
+/// Legion Leadership doubles power (negative power too, CR 701.10b) and
+/// grants first strike.
+#[test]
+fn legion_leadership_doubles_power_and_grants_first_strike() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, pt_modifications},
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Legion Leadership", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Legion Leadership");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ogre), (2, 0));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+}

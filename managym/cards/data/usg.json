@@ -327,6 +327,24 @@
     "text_box": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle."
   },
   {
+    "key": "usg.meltdown",
+    "scryfall_id": "9e7a967a-35a0-4e5c-a32b-123a9cfdb79e",
+    "name": "Meltdown",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Artifact"},
+          "max_mana_value": "X"
+        }
+      }
+    ],
+    "text_box": "Destroy each artifact with mana value X or less."
+  },
+  {
     "key": "usg.phyrexian_tower",
     "scryfall_id": "4f915cf0-6273-4896-bf24-fb0ec17b6096",
     "name": "Phyrexian Tower",

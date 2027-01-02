@@ -1498,3 +1498,24 @@ fn turnabout_untaps_only_the_chosen_type_of_the_target_player() {
     assert!(!tapped(&s, land));
     assert!(tapped(&s, ogre));
 }
+
+/// Meltdown destroys each artifact with mana value X or less, on both sides.
+#[test]
+fn meltdown_destroys_artifacts_up_to_x() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, choose_mode, pay_rest, settle},
+    };
+    let mut s = five_color_setup(&["Meltdown", "Sol Ring", "Mind Stone"]);
+    let mine = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let theirs = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let big = s.force_permanent_on_battlefield(1, "Mind Stone");
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Meltdown");
+    choose_mode(&mut s, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_none());
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[big].is_some());
+}

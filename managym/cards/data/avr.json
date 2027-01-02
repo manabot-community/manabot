@@ -77,7 +77,12 @@
         },
         "effects": [
           {"effect": "Move", "what": "Target", "to": "Exile"},
-          {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": {"Player": "ResolvingController"}}
+          {
+            "effect": "Move",
+            "what": "Moved",
+            "to": "Battlefield",
+            "under": {"Player": "ResolvingController"}
+          }
         ]
       }
     ],

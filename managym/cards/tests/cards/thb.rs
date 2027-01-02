@@ -2219,3 +2219,36 @@ fn setessan_champion_ignores_an_aura_with_an_illegal_target() {
     assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
+
+/// Cling to Dust exiles a graveyard card: a creature card gains 3 life, any
+/// other card draws one.
+#[test]
+fn cling_to_dust_gains_life_for_creatures_and_draws_otherwise() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Cling to Dust", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let (life, hand) = (s.life(0), s.zone_size(0, ZoneType::Hand));
+    cast(&mut s, "Cling to Dust");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(s.life(0), life + 3);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Cling to Dust");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(s.life(0), life + 3);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
