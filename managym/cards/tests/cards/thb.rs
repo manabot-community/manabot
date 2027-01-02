@@ -2252,3 +2252,25 @@ fn cling_to_dust_gains_life_for_creatures_and_draws_otherwise() {
     assert_eq!(s.life(0), life + 3);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// If the targeted graveyard card leaves before Cling to Dust resolves, the
+/// spell fizzles: no life and no card (CR 608.2b).
+#[test]
+fn cling_to_dust_fizzles_when_its_target_leaves_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Cling to Dust", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let life = s.life(0);
+    cast(&mut s, "Cling to Dust");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    pay_rest(&mut s);
+    move_card(&mut s, ogre, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(s.life(0), life);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
