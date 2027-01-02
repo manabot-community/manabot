@@ -235,43 +235,21 @@ def transfer_inventory(inventory, tmp_path, monkeypatch):
         "effect": "ApplyContinuous",
         "modification": {"Replacement": "Regenerate"},
     }
-    data = "managym/cards/data"
-    write(
-        f"{data}/abc.json",
-        json.dumps(
-            [
-                {"key": "abc.bolt", "statics": [static]},
-                {
-                    "key": "abc.island",
-                    "back_face": {
-                        "replacement_effects": [
-                            {"replace": "ActiveIf", "effect": damage},
-                        ],
-                        "abilities": [
-                            {"Activated": {"program": [temporary, temporary]}}
-                        ],
-                    },
-                },
-                {"key": "abc.new_mechanic", "statics": ["CantBeCountered"]},
-            ]
-        ),
-    )
-    write(
-        f"{data}/xyz.json",
-        json.dumps(
-            [
-                {
-                    "key": "xyz.other",
-                    "replacement_effects": [
-                        {"replace": "ModifyDamage", "transform": {"PreventAndMill": {}}}
-                    ],
-                }
-            ]
-        ),
-    )
-    write(
-        f"{data}/tokens.json", json.dumps([{"key": "token.copy", "statics": [static]}])
-    )
+    island = {
+        "key": "abc.island",
+        "back_face": {
+            "replacement_effects": [{"replace": "ActiveIf", "effect": damage}],
+            "program": [temporary, temporary],
+        },
+    }
+    mill = {"replace": "ModifyDamage", "transform": {"PreventAndMill": {}}}
+
+    def cards(code, *rows):
+        write(f"managym/cards/data/{code}.json", json.dumps(rows))
+
+    cards("abc", {"key": "abc.bolt", "statics": [static]}, island)
+    cards("xyz", {"key": "xyz.other", "replacement_effects": [mill]})
+    cards("tokens", {"key": "token.copy", "statics": [static]})
     return write
 
 

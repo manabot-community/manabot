@@ -50,7 +50,8 @@ def test_quiz_options_use_question_cards_but_not_answer_analogies():
     assert question.url == f"{column.url}#q1"
     assert question.cards == ("Pyroclasm", "Plains")
     assert question.cites == ("608.2c",)
-    assert census.required(question, {"pyroclasm": "ice.pyroclasm"})
+    _, required = census.classify([question], {"pyroclasm": "ice.pyroclasm"})
+    assert required == {question.url}
 
 
 def test_topsy_turvy_pairs_each_question_with_its_preceding_answer():
@@ -84,67 +85,57 @@ def test_invalid_question_markup_identifies_its_source(body, message):
 def test_closed_set_scope_resolves_back_faces_and_ignores_true_basics():
     column = census.Column(4400, "2024-11-18", "A column")
     faces = {"frontface": "fdn.front_face", "backface": "fdn.front_face"}
-    assert census.required(
-        census.Question(
-            column, "q1", ("Back Face", "Snow-Covered Island", "Wastes"), ()
-        ),
-        faces,
+    built = census.Question(
+        column, "q1", ("Back Face", "Snow-Covered Island", "Wastes"), ()
     )
-    assert not census.required(
-        census.Question(column, "q2", ("Back Face", "Unbuilt Card"), ()),
-        faces,
-    )
+    missing = census.Question(column, "q2", ("Back Face", "Unbuilt Card"), ())
+    candidates, required = census.classify([built, missing], faces)
+    assert candidates == {built.url: built}
+    assert required == {built.url}
 
 
 def test_required_questions_are_candidates_even_without_catalog_links():
     foundations = census.Column(4314, "2024-11-11", "Foundations")
     quiz = census.Column(4302, "2024-10-21", "Quiz")
-    for question in (
+    questions = [
         census.Question(foundations, "q1", ("Missing",), ()),
         census.Question(quiz, "q1", (), ()),
-    ):
-        assert census.required(question, {})
-        assert census.candidate(question, {})
+    ]
+    candidates, required = census.classify(questions, {})
+    assert list(candidates.values()) == questions
+    assert required == candidates.keys()
 
 
 def test_catalog_links_include_printed_names_faces_and_insets(tmp_path):
     data = tmp_path / "managym/cards/data"
     data.mkdir(parents=True)
+    split = {"left": {"name": "Fire"}, "right": {"name": "Ice"}}
     cards = [
         {"key": "abc.a_and_b", "name": "A & B", "back_face": {"name": "Reverse"}},
-        {
-            "key": "abc.fire_ice",
-            "name": "Fire // Ice",
-            "inset": {"Split": {"left": {"name": "Fire"}, "right": {"name": "Ice"}}},
-        },
-        *[
+        {"key": "abc.fire_ice", "name": "Fire // Ice", "inset": {"Split": split}},
+    ]
+    spells = {
+        "Adventure": "Stomp",
+        "Omen": "Claim Territory",
+        "Prepared": "Heroic Stanza",
+    }
+    for kind, spell in spells.items():
+        cards.append(
             {
                 "key": f"abc.{kind.lower()}",
                 "name": kind,
                 "inset": {kind: {"name": spell}},
             }
-            for kind, spell in [
-                ("Adventure", "Stomp"),
-                ("Omen", "Claim Territory"),
-                ("Prepared", "Heroic Stanza"),
-            ]
-        ],
-    ]
+        )
     (data / "abc.json").write_text(json.dumps(cards))
     catalog = census.catalog_names(tmp_path)
-    for card, names in zip(
-        cards,
-        [
-            ["A & B", "Reverse", "A & B // Reverse"],
-            ["Fire", "Ice", "Fire // Ice"],
-            ["Stomp", "Adventure // Stomp"],
-            ["Claim Territory"],
-            ["Heroic Stanza"],
-        ],
-        strict=True,
-    ):
-        for name in names:
-            assert catalog[census.name_key(name)] == card["key"]
+    for name in ("A & B", "Reverse", "A & B // Reverse"):
+        assert catalog[census.name_key(name)] == "abc.a_and_b"
+    for name in ("Fire", "Ice", "Fire // Ice"):
+        assert catalog[census.name_key(name)] == "abc.fire_ice"
+    for kind, spell in spells.items():
+        for name in (spell, f"{kind} // {spell}"):
+            assert catalog[census.name_key(name)] == f"abc.{kind.lower()}"
 
 
 def test_committed_index_contains_every_pinned_column_and_question():

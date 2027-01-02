@@ -582,16 +582,15 @@ Work with no planned batch omits `--batch`.
 
 For a cross-set change, omit `--set` to audit the whole catalog. Report the
 snapshot, status counts, ignored witnesses, and divergences fixed or filed in
-the PR. Run `rulings_census.py --transfer --set <set>` offline to inspect
-ruling-rich cousins for zero- or single-ruling cards in the batch that share a
-small engine primitive family. When a set closes, pin its verified ruling count
-in `CLOSED_SETS`. Update the pin when new cards or upstream rulings change the
-count.
+the PR. Use the offline [transfer report](../managym/README.md#cross-card-ruling-transfer)
+to find test cases for cards with zero or one ruling. When a set closes, pin
+its verified ruling count in `CLOSED_SETS`. Update the pin when new cards or
+upstream rulings change the count.
 [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 Resolve missing or stale judge Q&A rows reported by `judge_qa_census.py check`
-in the card PR; use `judge_qa_census.py mine --unmined --set <set>` to browse
-optional full-catalog candidates beyond the mandatory gate.
+in the card PR. Browse optional questions with
+`judge_qa_census.py mine --unmined --set <set>`.
 [Judge rules Q&A ledger](../managym/README.md#judge-rules-qa-ledger)
 
 When Python edit surfaces also changed, run:

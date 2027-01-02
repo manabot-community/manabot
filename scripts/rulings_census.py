@@ -303,22 +303,40 @@ def primitives(card: dict) -> Iterator[str]:
         node = pending.pop()
         if isinstance(node, list):
             pending.extend(node)
-        elif isinstance(node, dict):
-            pending.extend(node.values())
-            if "replacement_effects" in node:
-                for effect in node["replacement_effects"]:
-                    yield from replacement_primitives(effect)
-            if "Replacement" in node:
-                yield from replacement_primitives(node["Replacement"])
-            if "statics" in node:
-                for ability in node["statics"]:
-                    yield from static_primitives(ability)
-            if "GrantStatic" in node:
-                yield from static_primitives(node["GrantStatic"])
-            if "GrantStaticIfAbsent" in node:
-                yield from static_primitives(node["GrantStaticIfAbsent"])
-            if node.get("effect") == "ApplyContinuous":
-                yield f"StaticAbility::Continuous/{variant(node['modification'])}"
+            continue
+        if not isinstance(node, dict):
+            continue
+        pending.extend(node.values())
+        for effect in node.get("replacement_effects", ()):
+            yield from replacement_primitives(effect)
+        if "Replacement" in node:
+            yield from replacement_primitives(node["Replacement"])
+        for ability in node.get("statics", ()):
+            yield from static_primitives(ability)
+        for grant in ("GrantStatic", "GrantStaticIfAbsent"):
+            if grant in node:
+                yield from static_primitives(node[grant])
+        if node.get("effect") == "ApplyContinuous":
+            yield f"StaticAbility::Continuous/{variant(node['modification'])}"
+
+
+def primitive_families(
+    root: Path, prefix: str, max_family: int
+) -> Iterator[tuple[str, set[str]]]:
+    families: dict[str, set[str]] = defaultdict(set)
+    for definition in catalog_cards(root):
+        card = definition["key"]
+        for primitive in primitives(definition):
+            if primitive.startswith(prefix):
+                families[primitive].add(card)
+
+    def rank(name: str) -> tuple[str, int, str]:
+        # DamageTransform, ReplacementEffect, StaticAbility.
+        return name.partition("::")[0], len(families[name]), name
+
+    for name in sorted(families, key=rank):
+        if len(families[name]) <= max_family:
+            yield name, families[name]
 
 
 def transfer(
@@ -334,43 +352,25 @@ def transfer(
             raise ValueError(f"{card}: listed as zero-ruling but has WotC rulings")
         summaries[card].append(row["summary"])
 
-    families: dict[str, set[str]] = defaultdict(set)
-    for definition in catalog_cards(root):
-        card = definition["key"]
-        for primitive in primitives(definition):
-            if primitive.startswith(prefix):
-                families[primitive].add(card)
-
-    def rank(name: str) -> tuple[str, int, str]:
-        # DamageTransform, ReplacementEffect, StaticAbility.
-        return name.partition("::")[0], len(families[name]), name
-
-    for primitive in sorted(families, key=rank):
-        members = families[primitive]
-        if len(members) > max_family:
-            continue
+    for primitive, members in primitive_families(root, prefix, max_family):
         targets = {}
         cousins = {}
         for card in sorted(members):
-            count = len(summaries[card])
-            if count > SPARSE_LIMIT:
-                cousins[card] = summaries[card]
+            rulings = summaries[card]
+            if len(rulings) > SPARSE_LIMIT:
+                cousins[card] = rulings
             elif scope is None or card in scope:
-                targets[card] = count
+                targets[card] = len(rulings)
         if not targets or not cousins:
             continue
         if as_json:
-            print(
-                json.dumps(
-                    {
-                        "primitive": primitive,
-                        "family_size": len(members),
-                        "targets": targets,
-                        "cousins": cousins,
-                    },
-                    ensure_ascii=False,
-                )
-            )
+            report = {
+                "primitive": primitive,
+                "family_size": len(members),
+                "targets": targets,
+                "cousins": cousins,
+            }
+            print(json.dumps(report, ensure_ascii=False))
             continue
         sparse = len(members) - len(cousins)
         shown = str(sparse) if sparse == len(targets) else f"{len(targets)} of {sparse}"

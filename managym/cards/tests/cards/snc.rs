@@ -542,19 +542,6 @@ fn jewel_thief_makes_a_treasure_and_has_vigilance_and_trample() {
     assert!(k.has(Keyword::Vigilance) && k.has(Keyword::Trample));
 }
 
-/// Disciplined Duelist enters with a shield counter.
-#[test]
-fn disciplined_duelist_enters_with_a_shield_counter() {
-    use crate::support::inspect::counters_of;
-    use managym::state::permanent::CounterKind;
-
-    let mut s = five_color_setup(&["Disciplined Duelist"]);
-    cast(&mut s, "Disciplined Duelist");
-    settle(&mut s);
-    let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
-    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 1);
-}
-
 mod triomes {
     //! Triomes enter tapped, tap for any of their three colors, and cycle for {3} only from
     //! hand (CR 614.1c, 305.6, 702.29a).
@@ -602,20 +589,32 @@ mod triomes {
     }
 }
 
+const DUELIST: &str = "Disciplined Duelist";
+
+fn cast_duelist(s: &mut Scenario) -> PermanentId {
+    cast(s, DUELIST);
+    settle(s);
+    permanent_named(s, DUELIST)
+}
+
+#[test]
+fn disciplined_duelist_enters_with_a_shield_counter() {
+    let mut s = five_color_setup(&[DUELIST]);
+    let duelist = cast_duelist(&mut s);
+    assert_eq!(counters_of(&s, duelist, Shield), 1);
+}
+
 #[test]
 fn stomp_removes_the_shield_even_though_it_deals_damage() {
     use crate::support::{
         game::{move_to_hand, set_counters},
-        inspect::permanent,
         play::{cast_profile, pay_rest},
     };
-    use managym::state::{card::SpellProfile, permanent::CounterKind};
+    use managym::state::card::SpellProfile;
 
     for extra in [0, 2] {
-        let mut s = five_color_setup(&["Disciplined Duelist", "Bonecrusher Giant"]);
-        cast(&mut s, "Disciplined Duelist");
-        settle(&mut s);
-        let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
+        let mut s = five_color_setup(&[DUELIST, "Bonecrusher Giant"]);
+        let duelist = cast_duelist(&mut s);
         let card = card_of(&s, duelist);
         set_counters(&mut s, duelist, PlusOnePlusOne, extra);
         let giant = move_to_hand(&mut s, "Bonecrusher Giant");
@@ -627,7 +626,7 @@ fn stomp_removes_the_shield_even_though_it_deals_damage() {
             assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
         } else {
             // Surviving makes the extra effect of prevention observable (CR 615.12).
-            assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 0);
+            assert_eq!(counters_of(&s, duelist, Shield), 0);
             assert_eq!(permanent(&s, duelist).damage, 2);
         }
     }
@@ -636,26 +635,20 @@ fn stomp_removes_the_shield_even_though_it_deals_damage() {
 #[test]
 fn murder_removes_only_one_shield_counter() {
     use crate::support::game::set_counters;
-    use managym::state::permanent::CounterKind;
 
-    let mut s = five_color_setup(&["Disciplined Duelist", "Murder"]);
-    let duelist = s.force_permanent_on_battlefield(1, "Disciplined Duelist");
-    set_counters(&mut s, duelist, CounterKind::Shield, 2);
+    let mut s = five_color_setup(&[DUELIST, "Murder"]);
+    let duelist = s.force_permanent_on_battlefield(1, DUELIST);
+    set_counters(&mut s, duelist, Shield, 2);
     cast(&mut s, "Murder");
     assert!(s.choose_target(Target::Permanent(duelist)));
     settle(&mut s);
-    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 1);
+    assert_eq!(counters_of(&s, duelist, Shield), 1);
 }
 
 #[test]
 fn disciplined_duelist_spends_its_shield_in_regular_combat_damage() {
-    use crate::support::inspect::permanent;
-    use managym::state::permanent::CounterKind;
-
-    let mut s = five_color_setup(&["Disciplined Duelist", "Hill Giant"]);
-    cast(&mut s, "Disciplined Duelist");
-    settle(&mut s);
-    let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
+    let mut s = five_color_setup(&[DUELIST, "Hill Giant"]);
+    let duelist = cast_duelist(&mut s);
     clear_summoning_sickness(&mut s, duelist);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let giant_card = card_of(&s, giant);
@@ -665,7 +658,7 @@ fn disciplined_duelist_spends_its_shield_in_regular_combat_damage() {
     s.declare_block();
     s.advance_to_step(StepKind::EndOfCombat);
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
-    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 0);
+    assert_eq!(counters_of(&s, duelist, Shield), 0);
     assert_eq!(permanent(&s, duelist).damage, 0);
 }
 
@@ -673,34 +666,29 @@ fn disciplined_duelist_spends_its_shield_in_regular_combat_damage() {
 /// Bolt kills the Duelist (CR 122.1c).
 #[test]
 fn disciplined_duelist_shield_absorbs_one_bolt_then_dies_to_the_next() {
-    use crate::support::{
-        inspect::{counters_of, permanent},
-        play::bolt,
-    };
-    use managym::state::permanent::CounterKind;
+    use crate::support::play::bolt;
 
-    let mut s = five_color_setup(&["Disciplined Duelist", "Lightning Bolt"]);
-    cast(&mut s, "Disciplined Duelist");
-    settle(&mut s);
-    let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
+    let mut s = five_color_setup(&[DUELIST, "Lightning Bolt"]);
+    let duelist = cast_duelist(&mut s);
     bolt(&mut s, duelist);
-    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 0);
+    assert_eq!(counters_of(&s, duelist, Shield), 0);
     assert_eq!(permanent(&s, duelist).damage, 0);
     bolt(&mut s, duelist);
-    assert!(s
-        .battlefield_permanents_named(0, "Disciplined Duelist")
-        .is_empty());
+    assert!(s.battlefield_permanents_named(0, DUELIST).is_empty());
 }
 
 use crate::support::{
     game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
-    inspect::{counters_of, hand, now, offered_cards, zone_of},
+    inspect::{counters_of, hand, now, offered_cards, permanent, permanent_named, zone_of},
     play::{attack_with_group, pass_until, select_card, selection_command},
 };
 use managym::{
     agent::action::ActionSpaceKind,
     flow::{event::GameEvent, turn::StepKind},
-    state::{game_object::PermanentId, permanent::CounterKind::PlusOnePlusOne},
+    state::{
+        game_object::PermanentId,
+        permanent::CounterKind::{PlusOnePlusOne, Shield},
+    },
 };
 
 const RAFFINE: &str = "Raffine, Scheming Seer";
