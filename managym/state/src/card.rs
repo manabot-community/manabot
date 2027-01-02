@@ -3134,6 +3134,7 @@ impl ActivatedAbilityDefinition {
             .filter(|&present| present)
             .count();
         if self.waterbend
+            || self.tap_creatures_for_mana
             || self.loyalty_cost().is_some()
             || choices > 1
             || forage && self.sole_graveyard_cost().is_none()
@@ -3833,6 +3834,11 @@ pub struct ActivatedAbilityDefinition {
     /// activating player controls, {1} per permanent tapped. Taps count as
     /// cost payment rather than a mana ability (CR 701.67).
     pub waterbend: bool,
+    /// "Tap any number of untapped creatures you control. Each creature
+    /// tapped this way pays for {1}" (Heirloom Epic, CR 602.2b): creatures,
+    /// even summoning-sick ones, pay generic mana of this activation.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tap_creatures_for_mana: bool,
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,

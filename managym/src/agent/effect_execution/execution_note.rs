@@ -717,6 +717,7 @@ impl ExecutionNote for CostComponent {
                 let Help {
                     waterbend,
                     convoke,
+                    tap_creatures,
                     improvise,
                     delve,
                 } = help;
@@ -726,6 +727,9 @@ impl ExecutionNote for CostComponent {
                 }
                 if *convoke {
                     text.push_str(", with convoke");
+                }
+                if *tap_creatures {
+                    text.push_str(", with tap creatures for mana");
                 }
                 if *improvise {
                     text.push_str(", with improvise");

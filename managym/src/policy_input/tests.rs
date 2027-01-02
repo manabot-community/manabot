@@ -11084,6 +11084,49 @@ fn party_thrasher_projects_convoke_taps_in_both_frame_layouts() {
 }
 
 #[test]
+fn heirloom_epic_projects_creature_taps_in_both_frame_layouts() {
+    use crate::state::{mana::Color, payment::Toward};
+
+    let payer = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Heirloom Epic",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+    ]);
+    let epic = game
+        .scenario_force_battlefield(payer, "Heirloom Epic", true)
+        .unwrap();
+    let ogres = [0; 4].map(|_| {
+        game.scenario_force_battlefield(payer, "Gray Ogre", true)
+            .unwrap()
+    });
+    let ogre = ogres[0];
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == epic),
+    );
+
+    let actions = &game.action_space().unwrap().actions;
+    let tap = Action::WaterbendTap {
+        player: payer,
+        permanent: ogre,
+    };
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        let edge = offers(&input)
+            .find(|edge| actions[edge.offered.unwrap()] == tap)
+            .expect("the creature can pay generic mana of Heirloom Epic");
+        assert_eq!(
+            edge.literal,
+            program(&(Toward::TapCreatureForMana, Color::Generic)).unwrap()
+        );
+    }
+}
+
+#[test]
 fn delve_offers_exclude_reserved_cards_in_both_frame_layouts() {
     let payer = PlayerId(0);
     let teval = "Teval, Arbiter of Virtue";

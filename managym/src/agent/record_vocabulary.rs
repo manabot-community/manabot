@@ -432,6 +432,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let help = Help {
         waterbend: 1,
         convoke: true,
+        tap_creatures: true,
         improvise: true,
         delve: None,
     };
@@ -575,7 +576,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile, Craft,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile,
+        TapCreatureForMana, Craft,
     );
     register_rules(
         out,
@@ -1489,6 +1491,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Station",
                 "GraveyardExile",
                 "Teamwork",
+                "TapCreatureForMana",
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),

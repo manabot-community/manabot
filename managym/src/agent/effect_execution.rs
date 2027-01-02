@@ -2044,6 +2044,7 @@ pub(crate) fn contribution_phrase(
         Toward::Alternative => " instead of paying mana",
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
+        Toward::TapCreatureForMana => " for mana",
         Toward::Teamwork => " to teamwork",
         Toward::Craft => " to craft",
         Toward::Delve => " to delve",
