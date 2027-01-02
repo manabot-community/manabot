@@ -143,7 +143,7 @@ impl Units {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct TapSupply {
     free: Units,
-    life_delta: Units,
+    life_delta: ManaTypeSet,
     graveyard: Units,
     convoke: ManaTypeSet,
     keyword: bool,
@@ -199,7 +199,13 @@ impl TapSupply {
                     && ability.graveyard_exile == 0
                 {
                     for output in ability.outputs.iter() {
-                        supply.life_delta.include_colors(output);
+                        for (color, restriction, _) in pooled_units(output) {
+                            if restriction.is_some() {
+                                supply.incomplete = true;
+                            } else {
+                                supply.life_delta.insert(ManaTypeSet::bit(color));
+                            }
+                        }
                     }
                 } else {
                     supply.incomplete = true;
@@ -224,8 +230,7 @@ impl TapSupply {
         }
         supply.free.normalize();
         supply.graveyard.normalize();
-        supply.life_delta.normalize();
-        supply.incomplete |= filters && supply.life_delta != Units::default();
+        supply.incomplete |= filters && !supply.life_delta.is_empty();
         if filters && !supply.incomplete {
             // Taking the free alternative leaves the fee unspent and offers
             // the same unit from the same tap, without a later output stage.
@@ -247,7 +252,9 @@ impl TapSupply {
             Taps::Keyword => self.keyword,
             Taps::Any => self.waterbend,
         }) || self.free.pays(pip)
-            || (!uses_life && self.life_delta.pays(pip))
+            || (!uses_life
+                && !self.life_delta.intersection(pip.colors).is_empty()
+                && pip.purpose.allows_mana())
     }
 }
 
@@ -308,6 +315,7 @@ struct CountedMana {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
+    has_life_supply: bool,
     has_graveyard_supply: bool,
     incomplete_non_taps: bool,
     counted_mana: CountedMana,
@@ -505,6 +513,7 @@ impl SupplyIndex {
         crate::benchmark_payments::supply_index();
         let mut groups = Groups::Few(Vec::new());
         let mut untapped = Vec::new();
+        let mut has_life_supply = false;
         let mut incomplete_non_taps = false;
         let mut candidates = FastHashSet::default();
         let mut cheapest = usize::MAX;
@@ -530,6 +539,7 @@ impl SupplyIndex {
                 include_life,
                 payment_pool.as_deref_mut(),
             );
+            has_life_supply |= !supply.life_delta.is_empty();
             untapped.push((source.permanent, groups.add(supply)));
         }
         let classes = groups.into_classes();
@@ -544,6 +554,7 @@ impl SupplyIndex {
             / cheapest;
         units.normalize();
         Self {
+            has_life_supply,
             has_graveyard_supply: classes.iter().any(|(s, _)| s.graveyard != Units::default()),
             classes,
             incomplete_non_taps,
@@ -579,7 +590,10 @@ impl SupplyIndex {
         let (_, class) = self.untapped.remove(slot);
         self.classes[class].1 -= 1;
         if self.classes[class].1 == 0 {
-            self.classes.remove(class);
+            let (removed, _) = self.classes.remove(class);
+            if !removed.life_delta.is_empty() {
+                self.has_life_supply = self.classes.iter().any(|(s, _)| !s.life_delta.is_empty());
+            }
             for (_, other) in &mut self.untapped {
                 if *other > class {
                     *other -= 1;
@@ -707,11 +721,17 @@ impl SupplyIndex {
         // Auto payment exposes the chosen taps in replay state. Group sources
         // without life-changing modes so the ordered witness stays identical,
         // including when two lands differ only in their painland colors.
-        if self
-            .classes
-            .iter()
-            .any(|(tap, _)| tap.life_delta != Units::default())
-        {
+        if self.has_life_supply {
+            // Regrouping cannot supply a missing color.
+            if demand.pips.iter().any(|pip| {
+                !pays_with(pool, pip)
+                    && !self
+                        .classes
+                        .iter()
+                        .any(|(tap, _)| tap.pays(pip, true) || tap.graveyard.pays(pip))
+            }) {
+                return None;
+            }
             return Self::build(
                 sources
                     .iter()
@@ -831,13 +851,14 @@ impl SupplyIndex {
     }
 
     fn incomplete(&self, uses_life: bool, available: impl Fn(usize, u32) -> u32) -> bool {
+        let uses_life = uses_life && self.has_life_supply;
         self.incomplete_non_taps
             || self
                 .classes
                 .iter()
                 .enumerate()
                 .any(|(class, (supply, count))| {
-                    (supply.incomplete || (uses_life && supply.life_delta != Units::default()))
+                    (supply.incomplete || (uses_life && !supply.life_delta.is_empty()))
                         && available(class, *count) != 0
                 })
     }

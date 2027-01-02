@@ -751,3 +751,17 @@ fn painland_units_share_a_tap_and_defer_life_payments() {
         None
     );
 }
+
+#[test]
+fn restricted_painland_output_requires_exact_search() {
+    let restricted = Mana::restricted_to(ManaRestriction::only([], ["Ally"]), [0, 1, 0, 0, 0, 0]);
+    let mut tap = tapping_ability(vec![restricted]);
+    tap.life_delta = -1;
+    let board = [source(0, Some("C"), vec![tap])];
+    let costs = [cost("U")];
+    let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All, 0).unwrap();
+    assert_eq!(
+        SupplyIndex::all(&board).payable(&Mana::default(), &demand, [None; 3], None),
+        None
+    );
+}
