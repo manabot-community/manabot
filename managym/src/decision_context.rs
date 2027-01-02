@@ -1588,6 +1588,20 @@ impl Game {
                     "choose_pile",
                     "Choose which pile to sacrifice. Every permanent in it is sacrificed; the other pile stays.",
                 ),
+                Decision::ChoosePile {
+                    outcome: crate::flow::decision::PileOutcome::ExileTurnFaceUp,
+                    ..
+                } => (
+                    "turn_pile_face_up",
+                    "Choose which pile of face-down exiled cards to turn face up. The other pile stays face down.",
+                ),
+                Decision::ChoosePile {
+                    outcome: crate::flow::decision::PileOutcome::ExileHandOrGraveyard,
+                    ..
+                } => (
+                    "choose_pile",
+                    "Choose which exiled pile its owner puts into their hand. The other pile goes to their graveyard.",
+                ),
                 Decision::PartitionPiles { public: true, .. } => (
                     "partition_piles",
                     "Put the indicated card into one of the two revealed piles. The pile chosen by the other player goes to the library owner's hand.",

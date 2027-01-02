@@ -1,7 +1,7 @@
 //! Urza's Saga card behavior.
 use crate::support::{
     game::{clear_summoning_sickness, five_color_setup, set_counters},
-    play::{attack_with, command, pass_until},
+    play::{attack_with, command, pass_until, settle},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -1518,4 +1518,88 @@ fn meltdown_destroys_artifacts_up_to_x() {
     assert!(s.game().state.permanents[mine].is_none());
     assert!(s.game().state.permanents[theirs].is_none());
     assert!(s.game().state.permanents[big].is_some());
+}
+
+/// Corrupt gains life equal to the damage it dealt (CR 120.3), not the
+/// target's toughness: 3 Swamps deal 3 to a 2/2 and the caster gains 3.
+#[test]
+fn corrupt_gains_life_equal_to_the_damage_dealt() {
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_setup(&["Corrupt", "Swamp", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Corrupt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// CR 120.3 / 608.2h: prevented damage is not dealt, so Corrupt gains only the
+/// damage that got through (3 Swamps, 1 prevented -> 2).
+#[test]
+fn corrupt_gains_only_the_unprevented_damage() {
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+    };
+    let mut s = five_color_setup(&["Corrupt", "Swamp", "Bandage"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    crate::support::play::cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    crate::support::play::cast(&mut s, "Corrupt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn corrupt_to_a_player_drains_the_swamp_count() {
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+    };
+    let mut s = five_color_setup(&["Corrupt", "Swamp"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    crate::support::play::cast(&mut s, "Corrupt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
+/// Corrupt counts Swamps on resolution (CR 608.2h), including any land with the
+/// subtype Swamp regardless of its name.
+#[test]
+fn corrupt_counts_swamp_subtype_lands_when_it_resolves() {
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+    };
+    let mut s = five_color_setup(&["Corrupt", "Swamp", "Underground Sea"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    s.force_permanent_on_battlefield(0, "Underground Sea");
+    let swamp = s.force_permanent_on_battlefield(0, "Swamp");
+    crate::support::play::cast(&mut s, "Corrupt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let object = s.game().state.permanents[swamp].as_ref().unwrap().object;
+    crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    settle(&mut s);
+    // 3 Swamps + Underground Sea remain on resolution.
+    s.assert_life(1, 16);
+    s.assert_life(0, 24);
 }

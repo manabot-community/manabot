@@ -296,6 +296,13 @@ impl Game {
             .update_face_down_exile(|records, _| records.push(FaceDownExile::new(object)));
     }
 
+    /// Turn exiled cards face up (CR 406.3): their characteristics become public.
+    pub(crate) fn turn_exiled_face_up(&mut self, objects: &[ObjectId]) {
+        self.state
+            .update_face_down_exile(|records, _| records.retain(|r| !objects.contains(&r.object)));
+        self.reveal_cards(objects);
+    }
+
     /// Grant permission to look at this exact exiled appearance, subject to
     /// `condition` when present.
     pub(crate) fn let_look_at_face_down(

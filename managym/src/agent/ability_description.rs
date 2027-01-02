@@ -3276,6 +3276,7 @@ fn describe_selector(
                 exact_mana_value,
                 max_toughness,
                 min_power,
+                same_name_as_target,
                 could_produce,
             } = &**selected;
             let produces = could_produce.map_or_else(String::new, |color| {
@@ -3314,6 +3315,12 @@ fn describe_selector(
                     " that player controls"
                 }
                 Some(BoundController::TriggeringPlayer) => " the triggering player controls",
+                Some(BoundController::TargetController) => " that permanent's controller controls",
+            };
+            let same_name = if *same_name_as_target {
+                " with the same name as that permanent"
+            } else {
+                ""
             };
             let mut choices = Vec::new();
             for branch in clause.branches() {
@@ -3339,7 +3346,7 @@ fn describe_selector(
                         );
                         let whose = whose_description(branch.whose, true);
                         choices.push(format!(
-                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{produces}"
+                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}{same_name}{produces}"
                         ));
                         continue;
                     }
@@ -3832,6 +3839,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of spells and abilities countered this way".into()
         }
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
+        EffectValue::DamageDealtThisWay => "the damage dealt this way".into(),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
             format!("that many ({})", triggering.amount)
         }
@@ -5689,6 +5697,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Scry { count } => format!("Scry {}", value_description(triggering.targeting_only(), count)),
         ManifestDread => "Manifest dread".into(),
         Cloak => "Cloak the top card of your library".into(),
+        ExileFaceDownPiles { per_pile, .. } => format!("Exile the top {per_pile} cards of your library in a face-down pile, then another {per_pile} in a second face-down pile, looking at each. Turn one pile face up. An opponent chooses a pile to put into your hand and the other into your graveyard."),
         SeparatePiles { permanents_of: Some(player), .. } => {
             let player = player_description(triggering, player);
             format!("Separate all permanents {player} controls into two piles. That player sacrifices all permanents in the pile of their choice.")

@@ -122,4 +122,5 @@ cohorts! {
     bro => "bro.rs",
     bro_artifacts => "bro_artifacts.rs",
     bro_spells => "bro_spells.rs",
+    bro_spell_resolution => "bro_spell_resolution.rs",
 }

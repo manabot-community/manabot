@@ -194,6 +194,7 @@ _STAGES = frozenset(
         "split_revealed",
         "partition_piles",
         "choose_pile",
+        "turn_pile_face_up",
         "free_cast",
         "behold",
         "miracle",
@@ -2194,6 +2195,7 @@ class _Renderer:
         if context.stage in {
             "partition_piles",
             "choose_pile",
+            "turn_pile_face_up",
             "divide",
             "retarget",
             "additional_cost",
