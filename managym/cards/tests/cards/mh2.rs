@@ -5402,6 +5402,44 @@ mod break_the_ice {
         assert_eq!(s.battlefield_permanents_named(1, "Mountain").len(), 1);
     }
 
+    #[test]
+    fn reflecting_pool_cycles_follow_only_their_controllers_current_lands() {
+        use crate::support::{game::move_card, inspect::card_of, play::cast_card};
+
+        let mut s = five_color_unfunded_setup(&[
+            "Break the Ice",
+            "Reflecting Pool",
+            "Wastes",
+            "Dark Depths",
+        ]);
+        s.force_permanent_on_battlefield(0, "Reflecting Pool");
+        s.force_permanent_on_battlefield(0, "Reflecting Pool");
+        let first = s.force_permanent_on_battlefield(1, "Reflecting Pool");
+        let second = s.force_permanent_on_battlefield(1, "Reflecting Pool");
+        tap(&mut s, second);
+        let spell = force_new_card_in_hand(&mut s, 0, "Break the Ice");
+        s.set_player_mana_pool(0, "BB");
+        assert!(!castable(&mut s, spell));
+
+        let outlet = s.force_permanent_on_battlefield(1, "Wastes");
+        let snow = s.force_permanent_on_battlefield(1, "Dark Depths");
+        cast_card(&mut s, spell);
+        assert_eq!(
+            offered_targets(&s),
+            [first, second, outlet, snow].map(Target::Permanent)
+        );
+        assert!(s.choose_target(Target::Permanent(first)));
+
+        // CR 608.2b checks the chosen Pool again after the sole outlet leaves.
+        let wastes = card_of(&s, outlet);
+        move_card(&mut s, wastes, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Reflecting Pool").len(),
+            2
+        );
+    }
+
     /// Reflecting Pool reads what other lands could produce (CR 106.7) and is
     /// itself read by Break the Ice on the same board, so the predicate must
     /// resolve on the completed layer board without re-entering it.

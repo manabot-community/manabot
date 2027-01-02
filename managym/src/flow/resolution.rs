@@ -32,7 +32,7 @@ use crate::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
             LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
         },
-        statics::{Asker, BoardFeature, Characteristics, LayerBoard, TargetNames},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard, TargetLookups},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
         value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
@@ -9960,11 +9960,11 @@ impl Game {
             triggering_player,
             &[],
         );
-        let target_names = TargetNames::default();
+        let target_lookups = TargetLookups::default();
         self.target_candidates(requirement.spec, targeting.controller, linked)
             .filter(move |target| {
                 let asker = linked.as_ref().map_or(Asker::Rules, |source| {
-                    Asker::TargetList(source, &target_names)
+                    Asker::TargetList(source, &target_lookups)
                 });
                 fits(target, asker)
             })

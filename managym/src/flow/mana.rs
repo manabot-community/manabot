@@ -4220,6 +4220,10 @@ fn owed_reservation(payment: &Payment) -> Option<SourceReservation> {
     ))
 }
 
+/// Completed CR 106.7 queries for one immutable target list.
+#[derive(Default)]
+pub(super) struct IndirectMana(std::cell::RefCell<Vec<(PlayerId, CardPredicate, ManaTypeSet)>>);
+
 impl Game {
     /// A live reader exposes the actual producers on the spell or trigger.
     /// Hidden decklists alone must not introduce extra spend decisions.
@@ -4440,11 +4444,7 @@ impl Game {
                 }
             }
             ManaTypeSource::CouldProduce(predicate) => {
-                let board = self.layer_board();
-                let sources = board
-                    .matching_permanents(self, frame.actor, predicate, Asker::Frame(frame))
-                    .map(|(id, _)| id);
-                types = self.permanent_producible_mana_types_on(&board, sources);
+                types = self.indirect_mana_types(frame, predicate, None);
             }
             ManaTypeSource::PaidCouldProduce => {
                 let object = frame.env.spent.paid_as(How::Sacrificed).next()?;
@@ -4455,6 +4455,40 @@ impl Game {
         Some(types)
     }
 
+    pub(super) fn indirect_mana_types(
+        &self,
+        frame: &Frame,
+        predicate: &CardPredicate,
+        cache: Option<&IndirectMana>,
+    ) -> ManaTypeSet {
+        // Type-line and color tests cannot depend on the asking object's identity or X.
+        let shared = predicate.only_type_line_and_colors();
+        let cache = cache.filter(|_| shared);
+        if let Some(cache) = cache {
+            if let Some((_, _, types)) = cache
+                .0
+                .borrow()
+                .iter()
+                .find(|(actor, p, _)| *actor == frame.actor && p == predicate)
+            {
+                return *types;
+            }
+        }
+        let board = self.layer_board();
+        let sources = board
+            .matching_permanents(self, frame.actor, predicate, Asker::Frame(frame))
+            .map(|(id, _)| id);
+        let types =
+            self.reachable_mana_types(&board, sources, shared.then_some((frame.actor, predicate)));
+        if let Some(cache) = cache {
+            cache
+                .0
+                .borrow_mut()
+                .push((frame.actor, predicate.clone(), types));
+        }
+        types
+    }
+
     /// CR 106.7: union the outputs reachable from these permanents, ignoring
     /// activation costs and restrictions. A cycle contributes only the types
     /// its members can obtain independently, so visit each source once.
@@ -4462,6 +4496,15 @@ impl Game {
         &self,
         board: &LayerBoard,
         sources: impl IntoIterator<Item = PermanentId>,
+    ) -> ManaTypeSet {
+        self.reachable_mana_types(board, sources, None)
+    }
+
+    fn reachable_mana_types(
+        &self,
+        board: &LayerBoard,
+        sources: impl IntoIterator<Item = PermanentId>,
+        seeded: Option<(PlayerId, &CardPredicate)>,
     ) -> ManaTypeSet {
         let mut sources: SmallVec<[PermanentId; 4]> = sources.into_iter().collect();
         let mut types = ManaTypeSet::EMPTY;
@@ -4474,6 +4517,10 @@ impl Game {
                 board.view(id),
                 &mut types,
                 &mut |source, predicate| {
+                    // All matches of the initial query are already queued, even in a cycle.
+                    if seeded == Some((source.actor, predicate)) {
+                        return;
+                    }
                     // Queue indirect sources instead of recursing into the same cycle.
                     for (other, _) in board.matching_permanents(
                         self,
