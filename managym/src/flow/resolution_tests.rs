@@ -9912,6 +9912,93 @@ fn hypothesize_decklist_keeps_a_pending_manifest_entry_hidden() {
 }
 
 #[test]
+fn revealed_library_entries_match_full_decklist_scans_beyond_the_rank_limit() {
+    use crate::flow::proposed_event::{EventBinding, LibraryDeparture, ZoneEntry};
+
+    let seats = [PlayerId(0), PlayerId(1)];
+    let deck = BTreeMap::from([
+        ("Gray Ogre".into(), 30),
+        ("Courser of Kruphix".into(), 8),
+        ("Divination".into(), 8),
+    ]);
+    let mut root = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        70120,
+        false,
+    );
+    root.keep_opening_hands();
+    let mut entrants = Vec::new();
+    for owner in seats {
+        let mut prefix: Vec<_> = root
+            .library_from_top(owner)
+            .filter(|&id| root.state[id].name == "Gray Ogre")
+            .take(14)
+            .collect();
+        let find = |name: &str| {
+            root.library_from_top(owner)
+                .find(|&id| root.state[id].name == name)
+                .unwrap()
+        };
+        prefix.insert(2, find("Divination"));
+        if owner == PlayerId(1) {
+            prefix.insert(9, find("Courser of Kruphix"));
+        }
+        for &id in prefix.iter().rev() {
+            root.state
+                .zones
+                .reposition(ZoneType::Library, owner, id, usize::MAX);
+        }
+        let private = root.library_from_top(owner).nth(prefix.len() + 1).unwrap();
+        let bottom = root.library_from_top(owner).last().unwrap();
+        root.remember_library_objects(owner, &[private, bottom], Audience::Owner);
+        root.remember_library_objects(owner, &prefix, Audience::Public);
+        // Keep exact exposure separate from history so missed scans are observable.
+        root.reveal_in_library(&prefix);
+        entrants.extend(
+            prefix
+                .into_iter()
+                .filter(|&id| root.state[id].name != "Divination"),
+        );
+    }
+    let resolve = |library_departure| {
+        let mut game = root.clone();
+        let moves = entrants.iter().map(|&id| {
+            game.zone_move_proposal(
+                id,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    library_departure,
+                    ..Default::default()
+                },
+            )
+        });
+        let batch = game.event_batch(EventBinding::None, moves);
+        game.complete_immediate_batch(batch).unwrap();
+        game.end_instruction_reveals();
+        game
+    };
+    // Both paths remove the identified position. Top scans before every move.
+    let full = resolve(LibraryDeparture::Top);
+    let batched = resolve(LibraryDeparture::Inspected);
+    assert!(full.seen.is_some());
+    assert_eq!(batched.seen, full.seen);
+    for viewer in seats {
+        assert_eq!(
+            batched.known_decklist(viewer).unwrap(),
+            full.known_decklist(viewer).unwrap()
+        );
+        let sample = |mut game: Game| {
+            game.determinize(viewer, 7).unwrap();
+            game.state.deterministic_hash()
+        };
+        assert_eq!(sample(batched.clone()), sample(full.clone()));
+    }
+}
+
+#[test]
 fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
     use crate::{
         flow::{

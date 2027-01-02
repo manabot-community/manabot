@@ -3836,7 +3836,7 @@ mod compositions {
     /// without disturbing it.
     #[test]
     fn over_the_top_copy_choice_keeps_the_library_hidden_and_forks_match() {
-        use crate::support::play::fork_choosing;
+        use crate::support::play::{command, fork_choosing};
         use managym::agent::observation::Observation;
         let mut s = five_color_setup(&[
             "Over the Top",
@@ -3845,9 +3845,20 @@ mod compositions {
             "Gray Ogre",
             "Goblin Firebomb",
         ]);
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let pinned = pin_library_top(&mut s, 0, &["Clone", "Hill Giant", "Goblin Firebomb"]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        let pinned = pin_library_top(
+            &mut s,
+            0,
+            &[
+                "Clone",
+                "Hill Giant",
+                "Hill Giant",
+                "Hill Giant",
+                "Goblin Firebomb",
+            ],
+        );
         s.set_player_mana_pool(0, "5RR");
         cast(&mut s, "Over the Top");
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -3867,13 +3878,13 @@ mod compositions {
                 })
         };
         assert!(opponent_sees(0), "revealed Clone is public");
-        assert!(opponent_sees(1), "revealed Hill Giant is public");
-        assert!(!opponent_sees(2), "unrevealed Firebomb is hidden");
+        assert!((1..4).all(opponent_sees), "revealed Hill Giant is public");
+        assert!(!opponent_sees(4), "unrevealed Firebomb is hidden");
         let mut fork = fork_choosing(&s, choice);
         settle(&mut fork);
         assert_eq!(
             permanent_count(&fork, 0, "Gray Ogre"),
-            3,
+            5,
             "fork's Clone became an Ogre"
         );
         assert!(
@@ -3884,13 +3895,20 @@ mod compositions {
             Observation::for_player(s.game(), PlayerId(1)).to_json(),
             before.to_json()
         );
-        let mut again = fork_choosing(&s, choice);
+        let (mut again, _) = command(&mut s, choice);
         settle(&mut again);
-        assert_eq!(permanent_count(&again, 0, "Gray Ogre"), 3);
+        assert_eq!(permanent_count(&again, 0, "Hill Giant"), 3);
+        assert_eq!(permanent_count(&again, 0, "Gray Ogre"), 5);
         assert_eq!(
             fork.zone_size(0, ZoneType::Library),
             again.zone_size(0, ZoneType::Library)
         );
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            assert_eq!(
+                fork.game().known_decklist(viewer).unwrap(),
+                again.game().known_decklist(viewer).unwrap()
+            );
+        }
     }
 
     /// CR 303.4g: an Aura put onto the battlefield with nothing legal to enchant
