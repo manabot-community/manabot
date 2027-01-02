@@ -328,3 +328,6 @@ Raw Scryfall ruling text is cached locally in `.lf/scratch/scryfall_rulings_raw.
 
 ## Pass 17
 Witnessed and ledgered 4 of 11 missing rulings (aer metallic_rebuke, mh3 kozileks_command, neo march_of_reckless_joy, thb cling_to_dust); tests pass in a_c/m/n_r/s_z (HEAD). 7 remain: csp commandeer x2 (storm copies controlled by caster; buyback returns to hand — Capsize absent from data, Grapeshot is tsp; find a buyback/replicate card or add via existing), eld irencrag_feat x2, kld madcap_experiment x2, mh2 inevitable_betrayal (may fail to find a creature; census dump now lists it). Build: `cargo test --no-fail-fast -p managym-cards --test <bin>... -- <filters>` under the locks.
+
+## Pass 18
+Witnessed and ledgered the last 7 rulings (commit 09dcc42b8): csp commandeer x2 (storm copy controller = caster; Corpse Dance buyback returns to hand), eld irencrag x2 (Deafening Silence limit; cascade blocked), kld madcap x2 (one test), mh2 inevitable_betrayal decline. Focused tests pass; fmt applied. `scripts/rulings_census.py --set ... ` printed "no built cards in scope" — rebuild extension / check its flags, then re-run `--dump-missing` to confirm 0 missing. Still owed: oracle_rulings + mechanic_rulings rules tests, `--test catalog`, `--test observability`, judge_qa_census check, Python tests, clippy, coverage.py --batch.
