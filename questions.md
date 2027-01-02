@@ -1,0 +1,13 @@
+# Assumptions & passed-over choices (`edec8c`)
+
+1. **Full-catalog `judge_qa_census.py` gate vs backlog (`check` vs `mine`):**
+   - **Chosen:** Keep `SETS = ("fdn", "tla", "fra", "hob")`, `FOUNDATIONS_COLUMNS`, and `QUIZ_COLUMNS` as the mandatory zero-missing gate in `check`, while expanding `mine` (default) and `check` row admission to the full live catalog (964 playable questions after resolving front/back/inset/split names). `check` validates every curated full-catalog row and prints the unmined catalog count.
+   - **Passed over:** Making all 964 full-catalog questions immediately mandatory in `check`, which would break `test_real_catalog_judge_qa_ledger_is_closed` and CI `python_unit` unless ~880 unrelated questions were triaged in one Task.
+
+2. **Cross-card ruling transfer location:**
+   - **Chosen:** Add `--transfer` mode directly to `scripts/rulings_census.py` (offline, zero network calls), reusing `ledger()`, `*.none.txt` parsing, `tests/infra/test_rulings_census.py`, and existing `scripts/verify_plan.py` / CI routing.
+   - **Passed over:** Creating a separate `scripts/ruling_transfer.py` script that would duplicate shard loading and require new CI selection wiring.
+
+3. **`external_census.py` pre-existing baseline on `main`:**
+   - **Chosen:** Add `cards/replacement/ShieldCounterTest.java` to `XMAGE_SUITES` (all 4 tests covered) and add curated CR 615.12 / prevention / redirection scenarios from `ConditionalPreventionTest.java`, `HarmsWayRedirectDamageTest.java`, and `PantherHabitTest.java` / `PreventDamageRemoveCountersTest.java` to `external_scenarios.jsonl`. Verify zero missing/stale rows for every touched XMage file without triaging the 280 pre-existing missing and 17 stale rows on `main` from unrelated card sets.
+   - **Passed over:** Triaging all 297 unrelated pre-existing `external_census.py` deltas on `main`.
