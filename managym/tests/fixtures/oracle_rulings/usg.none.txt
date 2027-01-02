@@ -4,6 +4,7 @@ usg.blanchwood_armor
 usg.duress
 usg.exhume
 usg.gaeas_cradle
+usg.meltdown
 usg.phyrexian_tower
 usg.serras_sanctum
 usg.telepathy
