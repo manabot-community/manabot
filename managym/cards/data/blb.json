@@ -4234,6 +4234,24 @@
     "text_box": "Haste\nWhenever a player casts their second spell each turn, this creature deals 2 damage to target opponent."
   },
   {
+    "key": "blb.heirloom_epic",
+    "scryfall_id": "7839ce48-0175-494a-ab89-9bdfb7a50cb1",
+    "name": "Heirloom Epic",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Book"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "tap_creatures_for_mana": true,
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{4}, {T}: Draw a card. For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana. Activate only as a sorcery."
+  },
+  {
     "key": "blb.helga_skittish_seer",
     "scryfall_id": "40339715-22d0-4f99-822b-a00d9824f27a",
     "name": "Helga, Skittish Seer",

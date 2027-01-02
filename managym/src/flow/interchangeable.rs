@@ -1631,6 +1631,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 let Help {
                     waterbend: _,
                     convoke: _,
+                    tap_creatures: _,
                     improvise: _,
                     delve,
                 } = help;

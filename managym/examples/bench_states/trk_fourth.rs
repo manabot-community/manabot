@@ -161,7 +161,7 @@ fn add_blockers_and_bolts([own, opponent]: &mut [Seat; 2]) {
     }
 }
 
-fn add_distinct_lands(own: &mut Seat, n: usize) {
+pub(super) fn add_distinct_lands(own: &mut Seat, n: usize) {
     own.battlefield
         .extend(COUNTED_LANDS.into_iter().take(n).map(String::from));
     if n > COUNTED_LANDS.len() {

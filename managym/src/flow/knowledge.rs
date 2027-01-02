@@ -547,7 +547,6 @@ impl Game {
         prior_object: ObjectId,
         departure: LibraryDeparture,
     ) -> Option<CardDefId> {
-        self.remember_library_decklist(owner);
         self.state
             .library_order_pins_mut(owner)
             .remove(&prior_object);

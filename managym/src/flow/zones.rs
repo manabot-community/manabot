@@ -1799,6 +1799,9 @@ impl Game {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
             Some(ZoneType::Library) => {
+                if !decklist_recorded {
+                    self.remember_library_decklist(owner);
+                }
                 self.forget_library_departure(owner, prior_object, entry.library_departure)
             }
             Some(ZoneType::Hand) if to_zone != ZoneType::Hand => {

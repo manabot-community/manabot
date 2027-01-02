@@ -54,7 +54,7 @@ impl HypothesisSeat {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SeenLedger {
     /// The most copies of each opponent main-deck name this viewer ever saw together.
     main: Counts,
