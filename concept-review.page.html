@@ -1,0 +1,173 @@
+<h1>Concept review: rules-oracle censuses (<code>edec8c</code>, plan pass)</h1>
+
+<p>
+  Area: the three offline census scripts that hold <code>managym</code> cards to independent rules
+  oracles (Cranial Insertion Q&amp;A, XMage tests, Wizards rulings). Setup served: one author adding
+  a card batch on a laptop, plus CI's Python Unit Tests. No code exists yet, so this reviews the
+  plan against the scripts and data at <code>ed17ba7c21</code>. Every number below was measured on
+  this checkout.
+</p>
+
+<h2>Verdict</h2>
+<p>
+  The plan's shape holds: no new ledger, no new persisted state, three reports derived from data
+  that already exists. Four concepts were wrong or misnamed and are fixed in
+  <code>plan.md</code>. Nothing here is irreversible.
+</p>
+
+<table>
+  <thead><tr><th>Plan claim</th><th>Measured</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>964 full-catalog questions vs 70 in the gate</td><td>964 (927 before inset and split names) vs 70</td><td>holds</td></tr>
+    <tr><td><code>mine --rule PREFIX</code> finds CR 615.12 questions</td><td>949 of 964 questions carry no citation; zero cite <code>615</code>; three cite <code>614</code></td><td>dead filter</td></tr>
+    <tr><td><code>PreventWithSideEffect</code> "mirrors <code>applies_when_unpreventable()</code>"</td><td>that predicate is also true for <code>Double</code>, <code>Triple</code>, <code>Add</code>, <code>AtLeast</code>, the redirects and more</td><td>wrong definition</td></tr>
+    <tr><td>Transfer report surfaces Anti-Venom, Magma Pummeler, The Mindskinner</td><td>yes, but the default report is 70 families and 2,124 target lines; three families over 500 cards hold 1,159 of them</td><td>buried</td></tr>
+    <tr><td>Every catalog card is ruled or listed in <code>*.none.txt</code></td><td>7,384 cards: 4,739 ruled, 2,645 none, 0 unaudited</td><td>holds, so two states suffice</td></tr>
+  </tbody>
+</table>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+  <thead><tr><th>Domain concept</th><th>Plan's code concept</th><th>Match</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>A question the census <em>must</em> classify</td>
+      <td><code>in_scope</code></td>
+      <td>Mismatch in name. A curated row outside the gate would be "not in scope" yet in the ledger, while a gate row can carry status <code>out-of-scope</code>. Three meanings of one word. Renamed <code>required</code>.</td>
+    </tr>
+    <tr>
+      <td>A question the census <em>may</em> classify</td>
+      <td><code>playable</code></td>
+      <td>Mismatch in name. The two Foundations columns qualify even when a card is unbuilt (that is what <code>needs</code> rows are for), and 3 of today's 70 rows are not playable in the plain sense. The script already calls these <code>candidates</code>. Renamed <code>candidate</code>, defined as <code>required</code> or every linked nonbasic card catalogued.</td>
+    </tr>
+    <tr>
+      <td>The closed sets whose questions are mandatory</td>
+      <td><code>SETS</code></td>
+      <td>Matches.</td>
+    </tr>
+    <tr>
+      <td>Names a column can link</td>
+      <td><code>catalog_names</code> beside <code>external_census.catalog_faces</code></td>
+      <td>Matches, provided it extends <code>catalog_faces</code> rather than walking the card data a second time.</td>
+    </tr>
+    <tr>
+      <td>Prevention whose side effect still happens under CR 615.12</td>
+      <td><code>DamageTransform::PreventWithSideEffect</code>, a Python list of three variants</td>
+      <td>Second spelling of a Rust predicate, and described as equal to a predicate it is only a subset of. See the biggest mismatch.</td>
+    </tr>
+    <tr>
+      <td>Cards audited with zero rulings</td>
+      <td><code>*.none.txt</code>, parsed inline inside <code>check</code></td>
+      <td>The plan says "reuse the parsing", but there is no function to reuse. One loader, two callers.</td>
+    </tr>
+    <tr>
+      <td>Cousin cards</td>
+      <td>any two cards sharing a primitive variant</td>
+      <td>Too wide. 705 cards share <code>ModifyPt</code>; that is a keyword, not a cousin. Needs a family-size ceiling.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Review targets</h2>
+<p>
+  <code>plan.md</code> had no <code>## Review targets</code> section. This pass adds one with the
+  four targets below, all unmet because no code exists.
+</p>
+
+<h2>Biggest mismatch: the CR 615.12 family is a hand copy of a Rust predicate</h2>
+<p>
+  The whole Task exists because Anti-Venom (zero rulings) was never checked against Polukranos's
+  ruling on unpreventable damage. The key that joins them is the heart of the report, and the plan
+  defines it by reference to a predicate that means something else.
+</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Plan:</strong> "<code>PreventWithSideEffect</code> (<code>PreventAndAddCounters</code>,
+    <code>PreventAndRemoveCounters</code>, <code>PreventAndMill</code>) mirrors
+    <code>DamageTransform::applies_when_unpreventable()</code>."</p>
+    <p>The predicate's true arm is far wider, and the next variant added in Rust
+    (say a prevent-and-exile) silently falls out of the Python family. That is the same failure
+    this Task is the follow-up for.</p>
+  </div>
+  <div slot="after">
+    <p><strong>Fixed plan:</strong> the family is the variants named <code>Prevent*</code> for which
+    <code>applies_when_unpreventable()</code> is true. The Python set stays three names, and a test
+    in <code>tests/infra/test_rulings_census.py</code> reads <code>managym/state/src/card.rs</code>
+    and fails when the Rust true arm gains or loses a <code>Prevent*</code> variant.</p>
+    <p>Enforcement lands in CI, not in prose.</p>
+  </div>
+</lf-component>
+
+<lf-file path="managym/state/src/card.rs" lines="1320-1342"></lf-file>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="mine --rule filters on a field 98% of questions lack" recommendation="Fix here">
+  <p><em>This work.</em> A question's only rule data before curation is <code>cites</code>, the CR
+  numbers printed in the answer. 949 of 964 candidates have none and zero cite 615, so
+  <code>mine --rule 615</code> prints nothing. The plan's own sixteen picks were found by card
+  (Disciplined Duelist, The One Ring, Magma Pummeler). Plan now replaces <code>--rule</code> with a
+  repeatable <code>--card NAME</code>, and drops <code>--scope {catalog,closed}</code> because
+  <code>check</code> already prints the closed gate's missing rows.</p>
+</lf-component>
+
+<lf-file path="scripts/judge_qa_census.py" lines="414-422"></lf-file>
+
+<lf-component name="decision" id="f2" title="in_scope and playable both lie about what they test" recommendation="Fix here">
+  <p><em>This work.</em> Rename to <code>required</code> and <code>candidate</code>, with
+  <code>required</code> implying <code>candidate</code>. The <code>check</code> report line becomes
+  <code>required: N (...)</code> and <code>candidates: 964, rows M</code>. Cost: one function
+  rename, its tests, and the README sample output.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="PreventWithSideEffect needs a pin against the Rust predicate" recommendation="Fix here">
+  <p><em>This work.</em> Described above. One extra test, no new flag.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Default transfer report is 2,124 lines" recommendation="Fix here">
+  <p><em>This work.</em> Families of ten cards or fewer give 34 families and 66 targets; fifty or
+  fewer gives 169 targets. Plan now sets a default family ceiling of 25 with
+  <code>--max-family N</code>, and turns the sparse threshold into a constant instead of a
+  <code>--max-rulings</code> flag nobody will tune. Zero-ruling loading becomes one function shared
+  with <code>check</code>.</p>
+</lf-component>
+
+<lf-file path="scripts/rulings_census.py" lines="150-159"></lf-file>
+
+<lf-component name="decision" id="f5" title="Neither new report gates anything" recommendation="File Task">
+  <p><em>Separate outcome, about a day.</em> The Task's goal says new cards get "validated against
+  independent oracles". What ships is two reports an author must remember to run. 894 candidate
+  questions stay unclassified with no ratchet, and a new zero-ruling card with a ruling-rich cousin
+  passes CI. A count ratchet would fail unrelated card batches whenever the catalog grows, so the
+  honest gate is narrower: a card added to <code>*.none.txt</code> that shares a small
+  <code>DamageTransform</code> or <code>ReplacementEffect</code> family with a ruled cousin needs a
+  recorded disposition. That is a new ledger concept and deserves its own decision. For this Task
+  the plan documents the report in the card-batch steps of <code>managym/README.md</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="external_census.py is red on main" recommendation="File Task">
+  <p><em>Separate outcome, size unknown.</em> The plan records 280 missing and 17 stale rows on
+  <code>main</code> and passes over them. That figure was not re-measured here (the census needs
+  the XMage and Forge checkouts). A census that exits 1 on <code>main</code> cannot tell an author
+  their batch added a gap, so this Task can only claim "no missing or stale rows in the files it
+  touched".</p>
+</lf-component>
+
+<h3>Notes (speculative, no action)</h3>
+<ul>
+  <li>Cousin rulings are mostly about something else: 7 of Polukranos's 10 rulings are Escape
+  rulings. A ruling hash that also appears on cards outside the family is a keyword ruling and could
+  be dropped from the cousin list using data the ledger already has.</li>
+  <li><code>--transfer</code> is a subcommand spelled as a flag: <code>--rulings</code> and
+  <code>--dump-missing</code> mean nothing with it. Left alone because a real subcommand would
+  change the documented <code>rulings_census.py --set</code> invocation.</li>
+  <li>Curated rows for XMage topic files outside <code>XMAGE_SUITES</code> are checked only for
+  existing at the pin, so a partly classified file never reports its remaining methods. Four
+  <code>PreventDamageRemoveCountersTest</code> rows already sit in the ledger this way.</li>
+</ul>
+
+<h2>Open questions</h2>
+<p>None block the work. All six findings are reversible; the two filed as separate outcomes are
+listed under <code>## Deferred findings</code> in <code>plan.md</code>.</p>

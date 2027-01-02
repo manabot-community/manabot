@@ -11,3 +11,12 @@
 3. **`external_census.py` pre-existing baseline on `main`:**
    - **Chosen:** Add `cards/replacement/ShieldCounterTest.java` to `XMAGE_SUITES` (all 4 tests covered) and add curated CR 615.12 / prevention / redirection scenarios from `ConditionalPreventionTest.java`, `HarmsWayRedirectDamageTest.java`, and `PantherHabitTest.java` / `PreventDamageRemoveCountersTest.java` to `external_scenarios.jsonl`. Verify zero missing/stale rows for every touched XMage file without triaging the 280 pre-existing missing and 17 stale rows on `main` from unrelated card sets.
    - **Passed over:** Triaging all 297 unrelated pre-existing `external_census.py` deltas on `main`.
+
+4. **Census vocabulary and filters (concept review, plan pass):**
+   - **Chosen:** `required` (closed gate, was `in_scope`) and `candidate` (full catalog, was planned as `playable`); `mine --card NAME` instead of `--rule PREFIX`; no `--scope` flag.
+   - **Passed over:** Keeping `in_scope`, which collides with the `out-of-scope` row status once rows exist outside the gate; a rule filter, which matches nothing because 949 of 964 candidates carry no citations.
+
+5. **Transfer report size:**
+   - **Chosen:** Default family ceiling of 25 cards (`--max-family N`), sparse threshold fixed at `<= 1` ruling.
+   - **Passed over:** An uncapped default (2,124 target lines) and a `--max-rulings` flag.
+
