@@ -1013,6 +1013,7 @@ class PlayerTurnHistory:
     proliferated: bool
     flipped_coin: bool
     plays_outside_hand: int
+    plays_from_exile: int
     cards_left_graveyard: int
     cards_put_into_exile: int
     tokens_created: int

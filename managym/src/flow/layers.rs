@@ -1373,8 +1373,18 @@ fn type_threshold(condition: &Condition) -> Option<(CardType, usize)> {
     (*predicate == CardPredicate::card_type(kind)).then_some((kind, usize::try_from(count).ok()?))
 }
 
-/// Source-independent "each you control" counts on one immutable layer board.
-type ControlledCounts = [RefCell<BTreeMap<Box<CardPredicate>, i32>>; 2];
+/// Source-independent counts on one immutable ModifyPower board.
+#[derive(Default)]
+struct BatchCounts {
+    controlled: [RefCell<BTreeMap<Box<CardPredicate>, i32>>; 2],
+    last_attachment: RefCell<Option<AttachmentCount>>,
+}
+
+struct AttachmentCount {
+    host: PermanentId,
+    predicate: Box<CardPredicate>,
+    total: i32,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct EffectOrder {
@@ -1841,8 +1851,7 @@ pub(super) fn evaluate_board<T>(
                         && entry.is_none()
                         && matches!(layer, Layer::Ability | Layer::ModifyPower);
                     let mut batch = LayerBatch::default();
-                    let counts =
-                        (share && layer == Layer::ModifyPower).then(ControlledCounts::default);
+                    let counts = (share && layer == Layer::ModifyPower).then(BatchCounts::default);
                     for &i in &pass.pending {
                         let range = eval.instruction_range(
                             &nodes[i],
@@ -2479,7 +2488,7 @@ struct LayerValueEnv<'a, 'live, 'seeds, I> {
     source: Option<NodeSource>,
     affected: Option<ObjectId>,
     controller: PlayerId,
-    counts: Option<&'a ControlledCounts>,
+    counts: Option<&'a BatchCounts>,
 }
 
 /// Target-independent resolved parts of one `(SourcePlan, Layer)` pair,
@@ -2590,6 +2599,36 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
             &self.eval.off_battlefield_creature_types,
             |object| self.eval.card_pt(object),
         )
+    }
+
+    // Different sources can ask about the same host, even across controllers.
+    fn attachment_count_key<'a>(
+        &self,
+        selector: &'a ObjectSelector,
+    ) -> Option<(&BatchCounts, PermanentId, &'a CardPredicate)> {
+        let counts = self.counts?;
+        let ObjectSelector::Matching {
+            of,
+            predicate,
+            in_zone: None,
+            owned_by,
+            controlled_by,
+        } = selector
+        else {
+            return None;
+        };
+        let ObjectSelector::AttachedTo(target) = &**of else {
+            return None;
+        };
+        if !matches!(**target, ObjectSelector::Attached)
+            || !owned_by.is_any()
+            || !controlled_by.is_any()
+            || predicate.reads(PredicateDomain::SOURCE)
+        {
+            return None;
+        }
+        let host = self.eval.input.attached(self.source?.permanent?)?;
+        Some((counts, host, predicate))
     }
 
     fn for_each_object(
@@ -2870,7 +2909,7 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             }) {
                 // Only the inclusive total is shared. Layer 2 or 4 can change
                 // whether this particular source contributes to that total.
-                let mut counts = counts[self.controller.0].borrow_mut();
+                let mut counts = counts.controlled[self.controller.0].borrow_mut();
                 let total = if let Some(&count) = counts.get(predicate) {
                     count
                 } else {
@@ -2891,6 +2930,23 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             }
             if let Some(predicate) = inclusive {
                 return Some(scan(predicate));
+            }
+            if let Some((counts, host, predicate)) = self.attachment_count_key(of) {
+                let mut last = counts.last_attachment.borrow_mut();
+                if let Some(hit) = last
+                    .as_ref()
+                    .filter(|hit| hit.host == host && hit.predicate.as_ref() == predicate)
+                {
+                    return Some(hit.total);
+                }
+                let mut total = 0;
+                self.for_each_object(of, |_, _| total += 1)?;
+                *last = Some(AttachmentCount {
+                    host,
+                    predicate: Box::new(predicate.clone()),
+                    total,
+                });
+                return Some(total);
             }
         }
         let mut count = 0;
@@ -3378,7 +3434,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         layer: Layer,
         out: &mut Vec<Instruction>,
         mut batch: Option<&mut LayerBatch>,
-        counts: Option<&ControlledCounts>,
+        counts: Option<&BatchCounts>,
     ) -> Range<usize> {
         let start = out.len();
         debug_assert!(self.exists(node));

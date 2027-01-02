@@ -690,6 +690,8 @@ pub struct FrameResults {
     /// Cards the scope's latest surveil kept on top of the library (CR 701.25a),
     /// counted before any graveyard replacement can move a chosen card.
     pub surveilled_top: i32,
+    /// Cards the scope's latest scry put on the bottom of the library (CR 701.22a).
+    pub scried_bottom: u32,
     /// Spells and abilities the scope's latest `Counter` actually countered.
     pub countered: i32,
     /// Controllers of the abilities the scope's `Counter` removed from the
@@ -1550,6 +1552,8 @@ pub enum AfterNaming {
         player: crate::state::ability::PlayerSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     Entry {
         question: super::proposed_event::EntryQuestion,
@@ -3304,6 +3308,8 @@ impl Game {
                         let parent = frame.results_mut();
                         (parent.moved, parent.moved_from) = (results.moved, results.moved_from);
                     }
+                } else if let GameEvent::Scried { bottom, .. } = &mut event {
+                    *bottom = child.results.map_or(0, |results| results.scried_bottom);
                 } else if matches!(event, GameEvent::Surveilled { .. }) {
                     let results = child.results.map(|r| *r).unwrap_or_default();
                     let parent = frame.results_mut();
@@ -6199,6 +6205,7 @@ impl Game {
                         looked.len() as u32,
                         bottom.len() as u32,
                     );
+                    suspended.execution.results_mut().scried_bottom = bottom.len() as u32;
                     self.run_execution(suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -6822,7 +6829,11 @@ impl Game {
                     return Err(AgentError("name option out of range".into()));
                 };
                 match after {
-                    AfterNaming::Exile { player, count } => suspended
+                    AfterNaming::Exile {
+                        player,
+                        count,
+                        draw_for_hand_exiled,
+                    } => suspended
                         .execution
                         .program
                         .edit()
@@ -6830,6 +6841,7 @@ impl Game {
                             name: candidate.name.clone(),
                             player: player.clone(),
                             count: *count,
+                            draw_for_hand_exiled: *draw_for_hand_exiled,
                         }),
                     AfterNaming::Entry { question } => {
                         suspended.execution.bind_chosen_value(

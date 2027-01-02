@@ -418,7 +418,7 @@ impl HistoryFold {
                 history[player.0].loyalty_abilities_activated += 1
             }
             GameEvent::Bent { player, kind } => history[player.0].bent |= kind as u8,
-            GameEvent::Scried { player } => history[player.0].scried = true,
+            GameEvent::Scried { player, .. } => history[player.0].scried = true,
             GameEvent::Surveilled { player } => history[player.0].surveilled = true,
             GameEvent::LibrarySearched { player } => history[player.0].searched_library = true,
             GameEvent::Proliferated { player } => history[player.0].proliferated = true,
@@ -636,6 +636,8 @@ impl TurnHistory {
                 postcombat_mains: actual.postcombat_mains,
                 flipped_coin: actual.flipped_coin,
                 plays_outside_hand: actual.plays_outside_hand,
+                // Land plays carry no origin zone in the ledger.
+                plays_from_exile: 0,
                 cards_left_graveyard: actual.cards_left_graveyard,
                 cards_put_into_exile: actual.cards_put_into_exile,
                 tokens_created: actual.tokens_created,

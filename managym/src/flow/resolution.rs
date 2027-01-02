@@ -6723,7 +6723,11 @@ impl Game {
                 ));
                 None
             }
-            Effect::ShuffleIntoLibrary { player, what } => {
+            Effect::ShuffleIntoLibrary {
+                player,
+                what,
+                into_owners_libraries,
+            } => {
                 let players: Vec<PlayerId> = self.selected_players(player, frame).collect();
                 if players.is_empty() {
                     return None;
@@ -6746,6 +6750,18 @@ impl Game {
                     objects.extend(self.select(what, frame));
                 }
                 frame.actor = controller;
+                let players = if *into_owners_libraries {
+                    let active = self.active_player();
+                    let mut owners: Vec<PlayerId> = objects
+                        .iter()
+                        .filter_map(|&object| self.object_owner(object))
+                        .collect();
+                    owners.sort_by_key(|&owner| owner != active);
+                    owners.dedup();
+                    owners
+                } else {
+                    players
+                };
                 let events = objects.into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });
@@ -7619,6 +7635,7 @@ impl Game {
                 player,
                 count,
                 filter,
+                draw_for_hand_exiled,
             } => {
                 self.selected_player(player, frame)?;
                 let names = default_content_pack().name_candidates();
@@ -7629,6 +7646,7 @@ impl Game {
                     after: super::decision::AfterNaming::Exile {
                         player: player.clone(),
                         count: *count,
+                        draw_for_hand_exiled: *draw_for_hand_exiled,
                     },
                 })
             }
@@ -7636,6 +7654,7 @@ impl Game {
                 name,
                 player,
                 count,
+                draw_for_hand_exiled,
             } => {
                 let player = self.selected_player(player, frame)?;
                 self.search_and_exile_named(
@@ -7644,7 +7663,7 @@ impl Game {
                     Some(name.clone()),
                     *count,
                     count.is_none(),
-                    false,
+                    *draw_for_hand_exiled,
                 )
             }
             Effect::SearchAndExileNamed {
@@ -8017,7 +8036,7 @@ impl Game {
                     return None;
                 }
                 let player = frame.actor;
-                frame.complete_with_event(GameEvent::Scried { player });
+                frame.complete_with_event(GameEvent::Scried { player, bottom: 0 });
                 let remaining = self.library_top_objects(player, count as usize);
                 if remaining.is_empty() {
                     self.record_public_choice(
@@ -9118,6 +9137,13 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.actor, count)
             }
+            ObjectSelector::LibraryBottom(count) => {
+                let count = self.effect_value(count, frame).max(0) as usize;
+                self.library_from_top(frame.actor)
+                    .rev()
+                    .take(count)
+                    .collect()
+            }
             ObjectSelector::LibraryTopOf { player, count } => {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.selected_player(player, frame)
@@ -9228,12 +9254,17 @@ impl Game {
             .into_iter()
             .flatten()
             .filter_map(|slot| self.present_target_object(slot.target));
+        let selected = match except {
+            Some(Except::Selected) => frame.scope().selected.as_slice(),
+            _ => &[],
+        };
         let kin = match except {
             Some(Except::SelectedAndKin) => self.selected_and_kin(&frame.scope().selected),
             _ => Vec::new(),
         };
         one.into_iter()
             .chain(kin)
+            .chain(selected.iter().copied())
             .chain(source)
             .chain(targets)
             .chain(list.iter().copied())

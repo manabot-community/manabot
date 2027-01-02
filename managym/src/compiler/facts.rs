@@ -241,6 +241,7 @@ impl StateReads {
                 false
             }
             ObjectSelector::LibraryTop(amount)
+            | ObjectSelector::LibraryBottom(amount)
             | ObjectSelector::LibraryTopOf { count: amount, .. } => {
                 self.zone(ZoneType::Library);
                 self.value(amount);
