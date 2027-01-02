@@ -1,0 +1,86 @@
+<h1>QA: census CLIs and new Rust witnesses (edec8c)</h1>
+<p>The three census commands behave on their main paths after the fixes below. The Rust witnesses, never executed in earlier passes, ran here: 70 of 71 passed and one disagreed with the engine. After the fix, a 14-test rerun of the Kaito tests and ledger guards passed, and <code>cargo fmt --check</code> is clean.</p>
+<h2>Decision to check: Containment Priest vs Kaito</h2>
+<p>Judge column 4344#q1 says a ninjutsu'd Kaito is not exiled. The engine exiles him. I kept the engine: CR 306.5b loyalty counters make him a creature, and 616.1f / 616.2 then apply Priest. The ledger row now carries a <code>disagreement</code> note and points at <code>containment_priest_exiles_a_ninjutsued_kaito</code>. The original ninjutsu witness is restored.</p>
+<h2>Fixed</h2>
+<ul>
+<li><code>judge_qa_census.py mine --card &lt;typo&gt;</code> and <code>--set &lt;typo&gt;</code> printed nothing and exited 0, which reads as "nothing left to mine". Both now exit 1 naming the input.</li>
+<li><code>rulings_census.py --transfer --primitive &lt;typo&gt;</code> did the same. Now exit 1.</li>
+<li><code>rulings_census.py --set SPM</code> failed while <code>mine --set SPM</code> worked. Set codes are now case-insensitive in both.</li>
+<li>Piping <code>mine</code> or <code>--transfer</code> into <code>head</code> printed a BrokenPipeError and exited 120. Now a quiet SIGPIPE (141).</li>
+<li><code>mine --help</code> now says what <code>--set</code> and <code>--card</code> take. Ruff formatting fixed in <code>judge_qa_census.py</code>.</li>
+</ul>
+<h2>Still rough (worst first)</h2>
+<ul>
+<li><code>external_census.py</code> exits 1 with 283 missing and 17 stale rows, none in the XMage files this Task touches. Recorded before as a <code>main</code> baseline.</li>
+<li>The census commands took 3 to 43 s of wall time at load averages of 45 to 75 (under 1.2 s CPU). The 2 s target is unmeasured on a quiet host.</li>
+<li><code>mine --unmined --set fdn</code> prints nothing, correctly: FDN is in the required set.</li>
+<li>Not walked: <code>judge_qa_census.py fetch</code> (network re-crawl, pinned index unchanged) and the live Scryfall <code>rulings_census.py</code> check (passed in pass 4; its data path is unchanged).</li>
+</ul>
+<h2>Transcript</h2>
+<pre>$ uv run --no-sync python scripts/judge_qa_census.py check
+exit 0 lines 7
+index: 236 columns (4307 questions) since 2021-01-01
+required: 70 (tested 66, blocked 1, out-of-scope 3)
+candidates: 977, rows 86 (891 unmined)
+overlays: superseded 1, disagreement 0, ignored divergences 0
+superseded: tested 1, blocked 0, out-of-scope 0
+missing ledger rows: 0
+stale ledger rows: 0
+$ uv run --no-sync python scripts/judge_qa_census.py mine
+exit 0 lines 977
+{&quot;url&quot;: &quot;https://www.cranial-insertion.com/article/3694#q6&quot;, &quot;date&quot;: &quot;2021-12-27&quot;, &quot;title&quot;: &quot;It&#x27;s The End Of The Year As We Know It&quot;, &quot;cards&quot;: [&quot;Yawgmoth&#x27;s Will
+{&quot;url&quot;: &quot;https://www.cranial-insertion.com/article/3694#q17&quot;, &quot;date&quot;: &quot;2021-12-27&quot;, &quot;title&quot;: &quot;It&#x27;s The End Of The Year As We Know It&quot;, &quot;cards&quot;: [&quot;Teferi&#x27;s Prote
+$ uv run --no-sync python scripts/judge_qa_census.py mine --unmined
+exit 0 lines 891
+{&quot;url&quot;: &quot;https://www.cranial-insertion.com/article/3694#q6&quot;, &quot;date&quot;: &quot;2021-12-27&quot;, &quot;title&quot;: &quot;It&#x27;s The End Of The Year As We Know It&quot;, &quot;cards&quot;: [&quot;Yawgmoth&#x27;s Will
+{&quot;url&quot;: &quot;https://www.cranial-insertion.com/article/3694#q17&quot;, &quot;date&quot;: &quot;2021-12-27&quot;, &quot;title&quot;: &quot;It&#x27;s The End Of The Year As We Know It&quot;, &quot;cards&quot;: [&quot;Teferi&#x27;s Prote
+$ uv run --no-sync python scripts/judge_qa_census.py mine --unmined --set fdn
+exit 0 lines 0
+$ uv run --no-sync python scripts/judge_qa_census.py mine --set zzz
+exit 1 lines 0
+no built card first printed in: zzz
+$ uv run --no-sync python scripts/judge_qa_census.py mine --card Not A Card
+exit 1 lines 0
+no built card named: Not A Card
+$ uv run --no-sync python scripts/judge_qa_census.py mine --card 
+exit 1 lines 0
+no built card named: 
+$ uv run --no-sync python scripts/judge_qa_census.py mine --card The One Ring --unmined
+exit 0 lines 7
+{&quot;url&quot;: &quot;https://www.cranial-insertion.com/article/4079#q18&quot;, &quot;date&quot;: &quot;2023-08-28&quot;, &quot;title&quot;: &quot;Back to School, 6th Edition&quot;, &quot;cards&quot;: [&quot;The One Ring&quot;, &quot;Ragavan, 
+{&quot;url&quot;: &quot;https://www.cranial-insertion.com/article/4042#q20&quot;, &quot;date&quot;: &quot;2023-07-03&quot;, &quot;title&quot;: &quot;Return of the Rules&quot;, &quot;cards&quot;: [&quot;The One Ring&quot;], &quot;cites&quot;: []}
+$ uv run --no-sync python scripts/judge_qa_census.py mine --card Bonecrusher Giant // Stomp
+exit 0 lines 3
+{&quot;url&quot;: &quot;https://www.cranial-insertion.com/article/3660#q2&quot;, &quot;date&quot;: &quot;2021-11-01&quot;, &quot;title&quot;: &quot;November Rain&quot;, &quot;cards&quot;: [&quot;Bonecrusher Giant // Stomp&quot;, &quot;Bloodbraid
+{&quot;url&quot;: &quot;https://www.cranial-insertion.com/article/3810#q7&quot;, &quot;date&quot;: &quot;2022-07-18&quot;, &quot;title&quot;: &quot;Modern Problems Require Modern Solutions&quot;, &quot;cards&quot;: [&quot;Bonecrusher G
+$ uv run --no-sync python scripts/judge_qa_census.py mine --help
+exit 0 lines 7
+usage: judge_qa_census.py mine [-h] [--unmined] [--set CODE] [--card NAME]
+
+options:
+  -h, --help   show this help message and exit
+  --unmined
+  --set CODE   set of a linked card&#x27;s first printing
+  --card NAME  linked card name
+$ uv run --no-sync python scripts/rulings_census.py --transfer --set SPM
+exit 0 lines 239
+DamageTransform::PreventAndAddCounters (2 cards: 1 sparse, 1 cousin)
+  targets:
+$ uv run --no-sync python scripts/rulings_census.py --transfer --set spm --primitive DamageTransform
+exit 0 lines 31
+DamageTransform::PreventAndAddCounters (2 cards: 1 sparse, 1 cousin)
+  targets:
+$ uv run --no-sync python scripts/rulings_census.py --transfer --primitive Nope
+exit 1 lines 0
+no primitive starts with: Nope
+$ uv run --no-sync python scripts/rulings_census.py --transfer
+exit 0 lines 2250
+DamageTransform::PreventAndAddCounters (2 cards: 1 sparse, 1 cousin)
+  targets:
+$ uv run --no-sync python scripts/rulings_census.py --transfer --json
+exit 0 lines 54
+{&quot;primitive&quot;: &quot;DamageTransform::PreventAndAddCounters&quot;, &quot;family_size&quot;: 2, &quot;targets&quot;: {&quot;spm.anti_venom_horrifying_healer&quot;: 0}, &quot;cousins&quot;: {&quot;m21.nine_lives&quot;: [&quot;Ni
+{&quot;primitive&quot;: &quot;DamageTransform::PreventAndRemoveCounters&quot;, &quot;family_size&quot;: 2, &quot;targets&quot;: {&quot;vow.magma_pummeler&quot;: 1}, &quot;cousins&quot;: {&quot;thb.polukranos_unchained&quot;: [&quot;Esc
+pipe 141 0
+pipe 141 0</pre>
