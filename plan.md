@@ -2,6 +2,8 @@
 
 ## Review targets
 
+**Pass 9 (card-implement):** target 4 DONE (witnesses for Wrenn's Resolve, Skullcrack x2, Orderly Plaza/Inundated Archive, Goblin Guide, Surgical Extraction x3, Foundation Breaker x2; ledger links updated; ruling 12049a8e23ba summary kept shared because the ledger validator requires one summary per hash). Tested at `e319dbecf`: fmt check, clippy (no errors), extension rebuild, coverage report, judge_qa_census, oracle_rulings, catalog, observability, cr_citations, mechanic_rulings, new witnesses. Not run: Python suites beyond pinned pilot, conformance_tests, state_edit, printings:: (no cards added).
+
 **Pass 8 progress (card-implement):** targets 1–3 DONE and committed (TappedThisWay enum order/gating/hash/projection/rebind + engine witness `suppression_ray_tapped_this_way_reaches_every_projection_and_the_digest`; Disciple of Freyalise `Departed` + witnesses + ruling 8b84b43cef26 relinked; `PlayScope::OutsideGame` in deps.rs/content_pack.rs + `input_wish_projects_the_sideboard_to_its_owner_only` + afr `two_wishes_grant_two_independent_outside_game_plays_that_expire`). Remaining for next pass: ALL of target 4 (mom.wrenns_resolve, gtc.skullcrack, Orderly Plaza/Inundated Archive mana, zen.goblin_guide visibility, nph.surgical_extraction, mh2.foundation_breaker + ruling 12049a8e23ba wording), then rebuild extension, ruling/printing/coverage censuses, fmt, clippy, Python handoff suites, and record the tested SHA. Note: suspended-decision edges (`tapped`) only project to the acting seat.
 
 Concrete blockers from `card-review` pass 1 (all must hold before advancing):
