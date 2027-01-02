@@ -15,8 +15,10 @@ use serde_json::Value;
 use super::{
     atomic_write_json, checkpoint,
     differential::{check_sampled_proposals, LifeBaseline},
-    invariants, panic_message, player_configs, selected_action, semantic_action_index, Checkpoint,
-    ConformancePair, FuzzSummary, Orientation, CONTRACT_ID, OPTIMIZED_ID, REFERENCE_ID,
+    invariants, panic_message, player_configs,
+    priority_offers::check_priority_offers,
+    selected_action, semantic_action_index, Checkpoint, ConformancePair, FuzzSummary, Orientation,
+    CONTRACT_ID, OPTIMIZED_ID, REFERENCE_ID,
 };
 use crate::{
     agent::action::{Action, ActionSpace},
@@ -350,16 +352,33 @@ pub(super) fn run_case(
         let mut execution = None;
         let mut slowest_step = None;
         let mut probe_samples = 0;
-        let mut sample = |game: &Game, commands: usize| -> Result<(), String> {
-            let seed = mix_seed(case.choice_seed, commands as u64);
-            check_sampled_proposals(game, seed, commands)?;
-            #[cfg(test)]
-            if tests::FAIL_PROBE_SEED.get() == Some(seed) {
-                return Err(format!(
-                    "differential replacement after {commands} commands: injected probe failure"
-                ));
+        let mut last_priority_probe = None;
+        let mut sample = |game: &Game, commands: usize, final_sample: bool| -> Result<(), String> {
+            // A boundary during mulligans or payment waits for the next priority
+            // decision. A deferred probe can also be the final sample.
+            let boundary = if final_sample {
+                commands
+            } else {
+                commands - commands % PROBE_INTERVAL
+            };
+            let priority_due = last_priority_probe.is_none_or(|last| last < boundary);
+            if commands != boundary && !priority_due {
+                return Ok(());
             }
-            probe_samples += 1;
+            let seed = mix_seed(case.choice_seed, commands as u64);
+            if commands == boundary {
+                check_sampled_proposals(game, seed, commands)?;
+                #[cfg(test)]
+                if tests::FAIL_PROBE_SEED.get() == Some(seed) {
+                    return Err(format!(
+                        "differential replacement after {commands} commands: injected probe failure"
+                    ));
+                }
+                probe_samples += 1;
+            }
+            if priority_due && check_priority_offers(game, seed, commands)?.is_some() {
+                last_priority_probe = Some(commands);
+            }
             Ok(())
         };
         let result = catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
@@ -375,7 +394,7 @@ pub(super) fn run_case(
                 Ok(())
             };
             check(execution.game())?;
-            sample(execution.game(), 0)?;
+            sample(execution.game(), 0, false)?;
             let initial = checkpoint(execution.game())?;
             {
                 let mut progress = progress.lock().unwrap();
@@ -424,9 +443,7 @@ pub(super) fn run_case(
                 after_step(execution);
                 check(execution.game())?;
                 commands += 1;
-                if commands % PROBE_INTERVAL == 0 {
-                    sample(execution.game(), commands)?;
-                }
+                sample(execution.game(), commands, false)?;
                 let mut progress = progress.lock().unwrap();
                 let elapsed = finish_timing(&mut progress);
                 progress.receipt.last_matching_checkpoint = Some(checkpoint);
@@ -442,7 +459,7 @@ pub(super) fn run_case(
                     progress.started = Some(clock());
                     changed.notify_one();
                 }
-                sample(execution.game(), commands)?;
+                sample(execution.game(), commands, true)?;
                 let mut progress = progress.lock().unwrap();
                 finish_timing(&mut progress);
             }
@@ -616,6 +633,7 @@ pub(super) fn replay_failure_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conformance::priority_offers::tests::forged_audience;
     use std::{
         cell::Cell,
         fs,
@@ -850,6 +868,98 @@ mod tests {
             FAIL_PROBE_SEED.set(None);
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn priority_offer_probe_replays_deferred_and_periodic_failures() {
+        fn forge_after(mut remaining: usize) -> impl FnMut(&mut Execution) {
+            move |execution| {
+                remaining -= 1;
+                if remaining == 0 {
+                    *execution = Execution::Native(forged_audience());
+                }
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("priority-offers-{}", std::process::id()));
+        let mut case = probe(DEFAULT_CASE_TIMEOUT_MS);
+        case.max_commands = 32;
+        for commands in [1, PROBE_INTERVAL] {
+            let receipt = run_case(
+                case.clone(),
+                None,
+                Actions::Choose(&mut choose_uniform),
+                case_clock,
+                |_, _| Err("unexpected timeout".into()),
+                forge_after(commands),
+            )
+            .failure
+            .expect("the forged flashback should fail during sampling");
+            let seed = mix_seed(case.choice_seed, commands as u64);
+            assert!(
+                receipt.error.starts_with(&format!(
+                    "priority offer after {commands} commands (seed={seed},"
+                )),
+                "{}",
+                receipt.error
+            );
+            assert!(receipt.error.contains("CastSpell"));
+            assert!(receipt.error.contains("choice_prefix=[]"));
+            assert_eq!(receipt.action_tape.len(), commands);
+            assert_eq!(receipt.failing_step, commands - 1);
+            let path = receipt.persist(&root, "forged").unwrap();
+            let receipt: FailureReceipt = super::super::load_json(&path).unwrap();
+            assert_eq!(receipt.schema_version, 3);
+            assert_eq!(
+                replay_failure_with(&path, &receipt, case_clock, forge_after(commands)).unwrap(),
+                format!(
+                    "reproduced failure at step {}: {}",
+                    commands - 1,
+                    receipt.error
+                )
+            );
+            assert!(replay_failure_receipt(&path, &receipt)
+                .unwrap_err()
+                .contains("no longer reproduces"));
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn priority_offer_probe_still_forks_at_the_last_interval() {
+        use crate::flow::mana::tests::manual_payment::coupled_boards::audience_flashback;
+
+        let mut case = probe(DEFAULT_CASE_TIMEOUT_MS);
+        case.max_commands = 512;
+        let (payable, _, _, _) = audience_flashback(7);
+        let mut commands = 0;
+        // Hold a cast at every sample so an early fork budget would miss the last one.
+        let outcome = run_case(
+            case,
+            None,
+            Actions::Choose(&mut choose_uniform),
+            case_clock,
+            |_, _| Err("unexpected timeout".into()),
+            |execution| {
+                commands += 1;
+                *execution = Execution::Native(if commands == 512 {
+                    forged_audience()
+                } else {
+                    payable.clone()
+                });
+            },
+        );
+        let failure = outcome
+            .failure
+            .expect("the last sample must fork the bad cast");
+        assert!(
+            failure
+                .error
+                .starts_with("priority offer after 512 commands"),
+            "{}",
+            failure.error
+        );
+        assert_eq!(failure.action_tape.len(), 512);
     }
 
     #[test]

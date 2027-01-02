@@ -1281,6 +1281,12 @@ property. These checks run outside the engine's normal game loop.
   effect may apply only once (CR 614.5), and a prohibition must leave the
   checkpoint intact with no replacement applied (CR 614.17). Constructed
   boards check precedence (CR 616.1c–g), affected players, and APNAP order.
+- **Priority offers.** At each boundary, or the next priority decision,
+  try up to four casts and activations, including abilities of cards outside
+  the battlefield. Each offer runs on an unobserved fork for up to 16 seeded
+  choices, covering targets and payment until priority returns or the game
+  ends. An `AgentError` or a missing or empty nonterminal action space fails
+  the case.
 
 The ledger omits some event-time characteristics. Combat-hit snapshots need
 matching source appearances and recipients in ledger order. Land-entry and
@@ -1298,7 +1304,14 @@ CARGO_BUILD_JOBS=2 cargo run --locked --manifest-path managym/Cargo.toml --bin s
 
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --profile ci --test-threads 2 --ignore-default-filter \
-  -E 'test(differential) | binary(semantic_conformance_tests)'
+  -E 'test(differential) | test(priority_offer) | binary(semantic_conformance_tests)'
+```
+
+For a failed offer, `replay` restores the position from the command tape and
+repeats the seeded choices on a fork. Step 15 is the sixteenth command.
+
+```text
+reproduced failure at step 15: priority offer after 16 commands (seed=..., offer_index=0, action={"CastSpell":{...}}, choice_prefix=[{"ChooseTarget":{...}}]): empty non-terminal action space: PayOrNot
 ```
 
 ### Native allocator

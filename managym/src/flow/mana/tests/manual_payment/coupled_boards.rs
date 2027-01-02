@@ -44,7 +44,7 @@ fn put(game: &mut Game, name: &str) -> PermanentId {
     game.scenario_force_battlefield(PAYER, name, true).unwrap()
 }
 
-fn put_in_graveyard(game: &mut Game, name: &str) -> ObjectId {
+pub(crate) fn put_in_graveyard(game: &mut Game, name: &str) -> ObjectId {
     let card = game
         .state
         .zones
@@ -117,7 +117,7 @@ fn finish_payment(game: &mut Game) {
     assert!(game.pending_choice.is_none());
 }
 
-fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
+pub(crate) fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
     game.action_space()
         .unwrap()
         .actions
@@ -133,7 +133,7 @@ fn graveyard_spell<const N: usize>(name: &str, deck: [(&str, usize); N]) -> (Gam
     (game, spell)
 }
 
-fn audience_flashback(forests: usize) -> (Game, ObjectId, PermanentId, PermanentId) {
+pub(crate) fn audience_flashback(forests: usize) -> (Game, ObjectId, PermanentId, PermanentId) {
     let (mut game, spell) = graveyard_spell(
         "Fire Nation Attacks",
         [
@@ -235,8 +235,7 @@ fn cast_move_preview_taps_audience_for_one_green_after_announcement() {
     assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
 }
 
-#[test]
-fn cast_move_cannot_fund_rubble_rouser_with_the_flashback_spell() {
+pub(crate) fn rubble_flashback() -> (Game, ObjectId, PermanentId) {
     let (mut game, spell) = graveyard_spell(
         "Tome Blast",
         [("Mountain", 38), ("Rubble Rouser", 1), ("Tome Blast", 1)],
@@ -246,6 +245,12 @@ fn cast_move_cannot_fund_rubble_rouser_with_the_flashback_spell() {
         put(&mut game, "Mountain");
     }
     game.scenario_refresh_priority().unwrap();
+    (game, spell, rouser)
+}
+
+#[test]
+fn cast_move_cannot_fund_rubble_rouser_with_the_flashback_spell() {
+    let (mut game, spell, rouser) = rubble_flashback();
     assert!(cast_offer(&game, spell).is_none());
     let spare = put_in_graveyard(&mut game, "Mountain");
     game.scenario_refresh_priority().unwrap();
@@ -1896,7 +1901,7 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     assert!(game.state.permanents[choice].as_ref().unwrap().tapped);
 }
 
-fn activate_for(game: &mut Game, source: PermanentId, index: usize, mana: &str) {
+pub(crate) fn activate_for(game: &mut Game, source: PermanentId, index: usize, mana: &str) {
     step_action(game, activate(source, index)).unwrap();
     choose_mana(game, mana);
 }

@@ -11431,4 +11431,4 @@ fn tap_obligations(cost: &ManaCost, keyword: u8, waterbend: u8, convoke: bool) -
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

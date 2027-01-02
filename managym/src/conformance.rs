@@ -36,6 +36,7 @@ mod bounded;
 mod coverage;
 mod differential;
 mod invariants;
+mod priority_offers;
 
 use bounded::replay_failure_receipt;
 pub use bounded::{fuzz, Case, FailureReceipt, Start, DEFAULT_CASE_TIMEOUT_MS};
@@ -394,6 +395,11 @@ fn semantic_action_index(game: &Game, expected: &Value) -> Result<usize, String>
     }
 }
 
+fn encode_actions(actions: &impl Serialize) -> Result<Value, String> {
+    serde_json::to_value(CardKeys::new(default_content_pack()).encode(actions))
+        .map_err(|error| error.to_string())
+}
+
 fn selected_action(game: &Game, index: usize) -> Result<(String, String, Value), String> {
     let space = game
         .action_space()
@@ -407,8 +413,7 @@ fn selected_action(game: &Game, index: usize) -> Result<(String, String, Value),
     Ok((
         format!("{:?}", space.kind),
         format!("{:?}", action.action_type()),
-        serde_json::to_value(CardKeys::new(default_content_pack()).encode(action))
-            .map_err(|error| error.to_string())?,
+        encode_actions(action)?,
     ))
 }
 
