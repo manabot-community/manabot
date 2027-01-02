@@ -690,6 +690,104 @@ fn forests(count: usize) -> PaymentModel<'static> {
 }
 
 #[test]
+fn painland_feasibility_preserves_the_ordered_auto_witness() {
+    let mut tap = tapping_ability(vec![Mana::parse("W"), Mana::parse("R")]);
+    tap.life_delta = -1;
+    tap.facts.life = true;
+    let mut model = forests(0);
+    model.life = life_budget(1);
+    model.sources = Arc::new(
+        (0..5)
+            .map(|id| source(id, Some("C"), vec![tap.clone()]))
+            .collect(),
+    );
+    let pool = Mana::default();
+    let owed = [pay("1WR")];
+    let problem = model.problem(&pool, &owed);
+    SEARCHED.with(|s| s.set(0));
+    assert!(problem.is_feasible());
+    assert_eq!(SEARCHED.with(|s| s.get()), 0);
+    // A minimum assignment would leave two lands untapped, changing replay state.
+    let path = model
+        .search(pool.clone(), owed.to_vec(), SourcePolicy::All)
+        .unwrap();
+    assert_eq!(
+        path.iter()
+            .filter(|step| matches!(step, PaymentStep::Fixed(_)))
+            .count(),
+        3
+    );
+    assert_eq!(problem.projected_plan(), Some(path.clone()));
+
+    let mut pool = pool;
+    let mut completion = None;
+    let player = super::PlayerId(0);
+    for step in path {
+        let previous = completion.take();
+        let action = model
+            .problem(&pool, &owed)
+            .next_auto_step(player, false, previous, &mut completion)
+            .unwrap();
+        assert_eq!(action, step.action(player));
+        let PaymentStep::Fixed(id) = step else {
+            assert!(completion.is_none());
+            break;
+        };
+        assert!(completion.is_some());
+        let source = Arc::make_mut(&mut model.sources)
+            .iter_mut()
+            .find(|s| s.permanent == id)
+            .unwrap();
+        source.untapped = false;
+        pool.add(source.fixed.as_ref().unwrap());
+        if pool.total() == 1 {
+            // An unexpected pool change invalidates the rest of the prefix.
+            let problem = model.problem(&pool, &owed);
+            let mut stale = None;
+            problem
+                .next_auto_step(player, false, None, &mut stale)
+                .unwrap();
+            assert!(stale.is_some());
+            let action = model
+                .problem(&Mana::parse("CWR"), &owed)
+                .next_auto_step(player, false, stale, &mut None)
+                .unwrap();
+            assert!(matches!(action, Some(super::Action::PayCost { .. })));
+        }
+    }
+}
+
+#[test]
+fn painland_modes_apply_damage_once_before_a_later_life_payment() {
+    let search = |life, delta, cost, fee: u32| {
+        let mut tap = tapping_ability(vec![Mana::parse("W"), Mana::parse("R")]);
+        tap.life_delta = delta;
+        let mut model = forests(0);
+        model.life = life_budget(life);
+        model.sources = Arc::new(vec![source(0, None, vec![tap])]);
+        let owed = Obligation::mana_and_life(&ManaCost::parse(cost), fee.into());
+        let pool = Mana::default();
+        let problem = model.problem(&pool, &owed);
+        let path = model.search(pool.clone(), owed.clone(), SourcePolicy::All);
+        assert_eq!(problem.is_feasible(), path.is_some());
+        assert_eq!(problem.projected_plan(), path);
+        path
+    };
+    let witness = |mode| {
+        Some(vec![
+            PaymentStep::Activate(PermanentId(0), 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(mode),
+            PaymentStep::Spend,
+        ])
+    };
+    assert_eq!(search(2, -1, "R", 1), witness(1));
+    assert_eq!(search(1, -1, "R", 1), None);
+    assert_eq!(search(1, -1, "W", 0), witness(0));
+    assert_eq!(search(1, 0, "R", 1), witness(1));
+}
+
+#[test]
 fn exile_reservations_keep_the_first_ordered_sacrifice_witness() {
     use super::ExileMana;
 

@@ -4097,6 +4097,13 @@ impl Game {
     /// triggers only once each turn. The ability belongs to the player, so the
     /// trigger has no source object. Speed 0 means the player has no speed and
     /// no such ability.
+    pub(super) fn life_loss_triggers_speed(&self, player: PlayerId) -> bool {
+        let active = self.active_player();
+        player != active
+            && (1..crate::state::player::MAX_SPEED).contains(&self.state.players[active.0].speed)
+            && !self.state.turn.history[active.0].speed_trigger_fired
+    }
+
     fn speed_triggers(&mut self, event: &GameEvent) {
         let GameEvent::LifeChanged {
             player, old, new, ..
@@ -4104,16 +4111,10 @@ impl Game {
         else {
             return;
         };
+        if new >= old || !self.life_loss_triggers_speed(*player) {
+            return;
+        }
         let active = self.active_player();
-        if new >= old || *player == active {
-            return;
-        }
-        let speed = self.state.players[active.0].speed;
-        if !(1..crate::state::player::MAX_SPEED).contains(&speed)
-            || self.state.turn.history[active.0].speed_trigger_fired
-        {
-            return;
-        }
         self.state.mark_speed_trigger_fired(active);
         self.enqueue_inline_trigger(None, active, IntrinsicRule::SpeedIncrease.trigger(), None);
     }

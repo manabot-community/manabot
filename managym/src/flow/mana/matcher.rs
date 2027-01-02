@@ -143,6 +143,7 @@ impl Units {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct TapSupply {
     free: Units,
+    life_tap_colors: ManaTypeSet,
     graveyard: Units,
     convoke: ManaTypeSet,
     keyword: bool,
@@ -155,6 +156,7 @@ impl TapSupply {
     fn from_source<'a>(
         source: &ManaSource,
         abilities: impl Iterator<Item = &'a ManaActivation> + Clone,
+        include_life: bool,
         payment_pool: Option<&mut Cow<'_, Mana>>,
     ) -> Self {
         let mut supply = Self {
@@ -184,6 +186,20 @@ impl TapSupply {
         }
         let mut filters = false;
         for ability in abilities.clone() {
+            if ability.affects_life() {
+                if !include_life || !fixed_fee_unit_tap(ability, 0) {
+                    supply.incomplete = true;
+                    continue;
+                }
+                for (color, restriction, _) in ability.outputs.iter().flat_map(pooled_units) {
+                    if restriction.is_some() {
+                        supply.incomplete = true;
+                    } else {
+                        supply.life_tap_colors.insert(ManaTypeSet::bit(color));
+                    }
+                }
+                continue;
+            }
             if !fixed_fee_tap(ability) {
                 supply.incomplete = true;
                 continue;
@@ -210,6 +226,7 @@ impl TapSupply {
         }
         supply.free.normalize();
         supply.graveyard.normalize();
+        supply.incomplete |= filters && !supply.life_tap_colors.is_empty();
         if filters && !supply.incomplete {
             // Taking the free alternative leaves the fee unspent and offers
             // the same unit from the same tap, without a later output stage.
@@ -224,13 +241,16 @@ impl TapSupply {
         supply
     }
 
-    fn pays(&self, pip: &Pip<'_>) -> bool {
+    fn pays(&self, pip: &Pip<'_>, uses_life: bool) -> bool {
         (match pip.help {
             Taps::None => false,
             Taps::Convoke => !self.convoke.intersection(pip.colors).is_empty(),
             Taps::Keyword => self.keyword,
             Taps::Any => self.waterbend,
         }) || self.free.pays(pip)
+            || (!uses_life
+                && !self.life_tap_colors.intersection(pip.colors).is_empty()
+                && pip.purpose.allows_mana())
     }
 }
 
@@ -239,7 +259,7 @@ fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
 }
 
 /// An independent tap whose other costs are fixed amounts of mana and graveyard cards.
-/// Its output has no other resource effects. Only use this on independent projections.
+/// The caller must check life changes against the demand.
 fn fixed_fee_tap(ability: &ManaActivation) -> bool {
     !ability.facts.chooses_graveyard() && ability.tap_source
         && ability.chosen.is_none()
@@ -249,9 +269,7 @@ fn fixed_fee_tap(ability: &ManaActivation) -> bool {
         && (ability.facts.counter_tap || (ability.source_departure.is_none()
             && ability.counter_cost.is_none() && !ability.facts.sacrifices))
         && ability.life_cost == 0
-        && ability.life_delta == 0
         && !ability.facts.counters
-        && !ability.facts.life
         && !ability.facts.funded_tap_cost
         && !ability.facts.exhaust_closes_reuse
         && !ability.facts.unverified_suffix
@@ -259,8 +277,11 @@ fn fixed_fee_tap(ability: &ManaActivation) -> bool {
         && !ability.outputs.is_empty()
 }
 
-fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
-    fixed_fee_tap(ability) && ability.outputs.iter().all(|output| output.total() == 1)
+pub(super) fn fixed_fee_unit_tap(ability: &ManaActivation, exile: u32) -> bool {
+    fixed_fee_tap(ability)
+        && ability.cost.mana_value == 0
+        && ability.graveyard_exile == exile
+        && ability.outputs.iter().all(|output| output.total() == 1)
 }
 
 /// A non-tapping ability whose mana is bounded by a shared set of chosen taps.
@@ -271,10 +292,9 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
         && ability.cost.mana_value == 0
         && ability.source_departure.is_none()
         && ability.life_cost == 0
-        && ability.life_delta == 0
+        && !ability.affects_life()
         && !ability.facts.chooses_graveyard()
         && ability.graveyard_exile == 0
-        && !ability.facts.life
         && !ability.facts.unverified_suffix
         && ability.outputs.iter().all(|out| out.total() == 1))
     .then_some(cost)
@@ -290,6 +310,7 @@ struct CountedMana {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
+    has_life_supply: bool,
     has_graveyard_supply: bool,
     incomplete_non_taps: bool,
     counted_mana: CountedMana,
@@ -372,6 +393,7 @@ impl ExileCapacity {
         &self,
         flow: &mut Flow<'_, Pip<'_>>,
         tap: &TapSupply,
+        uses_life: bool,
         count: u32,
         counted: bool,
     ) -> Option<usize> {
@@ -379,16 +401,16 @@ impl ExileCapacity {
             return None;
         }
         match *self {
-            Self::Disabled => flow.supply(count, counted, |pip| tap.pays(pip)),
+            Self::Disabled => flow.supply(count, counted, |pip| tap.pays(pip, uses_life)),
             _ if !flow.pips.iter().any(|pip| tap.graveyard.pays(pip)) => {
-                flow.supply(count, counted, |pip| tap.pays(pip))
+                flow.supply(count, counted, |pip| tap.pays(pip, uses_life))
             }
             Self::Before { budget } => {
                 flow.supply_from(budget, count, false, |pip| tap.graveyard.pays(pip))
             }
             Self::After { input, .. } => {
                 let node = flow
-                    .supply(count, counted, |pip| tap.pays(pip))
+                    .supply(count, counted, |pip| tap.pays(pip, uses_life))
                     .unwrap_or_else(|| {
                         let node = flow.node();
                         flow.connect(Flow::<Pip>::SOURCE, node, count);
@@ -406,6 +428,7 @@ impl SupplyIndex {
         &self,
         flow: &mut Flow<'_, Pip<'_>>,
         capacity: u32,
+        uses_life: bool,
         available: impl Fn(usize, u32) -> (u32, u32),
     ) -> Option<ExileCapacity> {
         if !self.has_graveyard_supply || capacity == 0 {
@@ -419,7 +442,7 @@ impl SupplyIndex {
             if count == 0 || !flow.pips.iter().any(|pip| tap.graveyard.pays(pip)) {
                 continue;
             }
-            mixed |= eligible > 0 || flow.pips.iter().any(|pip| tap.pays(pip));
+            mixed |= eligible > 0 || flow.pips.iter().any(|pip| tap.pays(pip, uses_life));
             let first = *profile.get_or_insert(&tap.graveyard);
             distinct |= flow
                 .pips
@@ -455,7 +478,7 @@ impl SupplyIndex {
     where
         A: Iterator<Item = &'a ManaActivation> + Clone,
     {
-        Self::build(sources, None)
+        Self::build(sources, None, true)
     }
 
     /// This projection has no reserved or counted tap candidates. Fold fixed
@@ -469,13 +492,14 @@ impl SupplyIndex {
         A: Iterator<Item = &'a ManaActivation> + Clone,
     {
         let mut pool = Cow::Borrowed(pool);
-        let index = Self::build(sources, Some(&mut pool));
+        let index = Self::build(sources, Some(&mut pool), true);
         index.payable(&pool, demand, [None; 3], None)
     }
 
     fn build<'a, A>(
         sources: impl Iterator<Item = (&'a ManaSource, bool, A)>,
         mut payment_pool: Option<&mut Cow<'_, Mana>>,
+        include_life: bool,
     ) -> Self
     where
         A: Iterator<Item = &'a ManaActivation> + Clone,
@@ -484,6 +508,7 @@ impl SupplyIndex {
         crate::benchmark_payments::supply_index();
         let mut groups = Groups::Few(Vec::new());
         let mut untapped = Vec::new();
+        let mut has_life_supply = false;
         let mut incomplete_non_taps = false;
         let mut candidates = FastHashSet::default();
         let mut cheapest = usize::MAX;
@@ -503,7 +528,13 @@ impl SupplyIndex {
             if !keep_tap || !source.untapped {
                 continue;
             }
-            let supply = TapSupply::from_source(source, abilities, payment_pool.as_deref_mut());
+            let supply = TapSupply::from_source(
+                source,
+                abilities,
+                include_life,
+                payment_pool.as_deref_mut(),
+            );
+            has_life_supply |= !supply.life_tap_colors.is_empty();
             untapped.push((source.permanent, groups.add(supply)));
         }
         let classes = groups.into_classes();
@@ -518,6 +549,7 @@ impl SupplyIndex {
             / cheapest;
         units.normalize();
         Self {
+            has_life_supply,
             has_graveyard_supply: classes.iter().any(|(s, _)| s.graveyard != Units::default()),
             classes,
             incomplete_non_taps,
@@ -553,7 +585,13 @@ impl SupplyIndex {
         let (_, class) = self.untapped.remove(slot);
         self.classes[class].1 -= 1;
         if self.classes[class].1 == 0 {
-            self.classes.remove(class);
+            let (removed, _) = self.classes.remove(class);
+            if !removed.life_tap_colors.is_empty() {
+                self.has_life_supply = self
+                    .classes
+                    .iter()
+                    .any(|(s, _)| !s.life_tap_colors.is_empty());
+            }
             for (_, other) in &mut self.untapped {
                 if *other > class {
                     *other -= 1;
@@ -593,6 +631,9 @@ impl SupplyIndex {
         excluded: [Option<PermanentId>; 3],
         counted: Option<CountedTaps<'_>>,
     ) -> Option<bool> {
+        if counted.is_none() && excluded == [None; 3] {
+            return self.covers(pool, demand, [None; 4], &[], 0);
+        }
         let excluded =
             std::array::from_fn(|i| excluded[i].filter(|id| !excluded[..i].contains(&Some(*id))));
         let mut eligible = Vec::new();
@@ -678,7 +719,31 @@ impl SupplyIndex {
         pool: &Mana,
         demand: &Demand<'_>,
     ) -> Option<Option<Vec<PaymentStep>>> {
-        let incomplete = || self.counted_mana.capacity != 0 || self.incomplete(|_, count| count);
+        // Auto payment exposes the chosen taps in replay state. Group sources
+        // without life-changing modes so the ordered witness stays identical,
+        // including when two lands differ only in their painland colors.
+        if self.has_life_supply {
+            // Regrouping cannot supply a missing color.
+            if demand.pips.iter().any(|pip| {
+                !pays_with(pool, pip)
+                    && !self
+                        .classes
+                        .iter()
+                        .any(|(tap, _)| tap.pays(pip, true) || tap.graveyard.pays(pip))
+            }) {
+                return None;
+            }
+            return Self::build(
+                sources
+                    .iter()
+                    .map(|source| (source, true, source.abilities.iter())),
+                None,
+                false,
+            )
+            .plan(sources, pool, demand);
+        }
+        let incomplete =
+            || self.counted_mana.capacity != 0 || self.incomplete(true, |_, count| count);
         let Some(budget) = demand.budget else {
             return (!incomplete()).then_some(None);
         };
@@ -692,10 +757,11 @@ impl SupplyIndex {
         if remaining == 0 {
             return Some(Some(vec![PaymentStep::Spend]));
         }
-        let graveyard = self.exile_capacity(&mut flow, budget.graveyard, |_, count| (count, 0))?;
+        let graveyard =
+            self.exile_capacity(&mut flow, budget.graveyard, true, |_, count| (count, 0))?;
         let mut nodes = vec![None; self.classes.len()];
         for (index, (supply, count)) in self.classes.iter().enumerate().rev() {
-            nodes[index] = graveyard.supply(&mut flow, supply, *count, false);
+            nodes[index] = graveyard.supply(&mut flow, supply, true, *count, false);
         }
         if flow.unpaid(remaining) != 0 {
             return (!incomplete()).then_some(None);
@@ -748,11 +814,7 @@ impl SupplyIndex {
                 let activation = source
                     .abilities
                     .iter()
-                    .filter(|ability| {
-                        fixed_fee_unit_tap(ability)
-                            && ability.cost.mana_value == 0
-                            && ability.graveyard_exile == exile
-                    })
+                    .filter(|ability| !ability.affects_life() && fixed_fee_unit_tap(ability, exile))
                     .find_map(|ability| {
                         ability
                             .outputs
@@ -785,13 +847,17 @@ impl SupplyIndex {
         Some(Some(path))
     }
 
-    fn incomplete(&self, available: impl Fn(usize, u32) -> u32) -> bool {
+    fn incomplete(&self, uses_life: bool, available: impl Fn(usize, u32) -> u32) -> bool {
+        let uses_life = uses_life && self.has_life_supply;
         self.incomplete_non_taps
             || self
                 .classes
                 .iter()
                 .enumerate()
-                .any(|(class, (supply, count))| supply.incomplete && available(class, *count) != 0)
+                .any(|(class, (supply, count))| {
+                    (supply.incomplete || (uses_life && !supply.life_tap_colors.is_empty()))
+                        && available(class, *count) != 0
+                })
     }
 
     fn eligible_counts(
@@ -891,7 +957,7 @@ impl SupplyIndex {
         }
         let available =
             |class, count| count - excluded.iter().filter(|id| **id == Some(class)).count() as u32;
-        let incomplete = || self.incomplete(available);
+        let incomplete = || self.incomplete(demand.uses_life, available);
         let funds = |pip: &Pip<'_>| {
             pooled_units(pool).chain(
                 late_output
@@ -917,7 +983,7 @@ impl SupplyIndex {
                     if remaining == 0 {
                         break;
                     }
-                    if supply.pays(pip) {
+                    if supply.pays(pip, demand.uses_life) {
                         remaining = remaining.saturating_sub(available(class, *count));
                     }
                 }
@@ -952,7 +1018,11 @@ impl SupplyIndex {
                 return Some(true);
             }
             for (index, (class, count)) in self.classes.iter().enumerate() {
-                if supply(available(index, *count), class.pays(a), class.pays(b)) {
+                if supply(
+                    available(index, *count),
+                    class.pays(a, demand.uses_life),
+                    class.pays(b, demand.uses_life),
+                ) {
                     return Some(true);
                 }
             }
@@ -987,13 +1057,14 @@ impl SupplyIndex {
             };
             (count, eligible)
         };
-        let graveyard = self.exile_capacity(&mut flow, budget.graveyard, counts)?;
+        let graveyard =
+            self.exile_capacity(&mut flow, budget.graveyard, demand.uses_life, counts)?;
         for (index, (supply, count)) in self.classes.iter().enumerate() {
             let (count, eligible) = counts(index, *count);
             // Within one supply class, only the eligible members have an
             // edge to the counted cost. Both groups keep their mana edges.
-            graveyard.supply(&mut flow, supply, eligible, true);
-            graveyard.supply(&mut flow, supply, count - eligible, false);
+            graveyard.supply(&mut flow, supply, demand.uses_life, eligible, true);
+            graveyard.supply(&mut flow, supply, demand.uses_life, count - eligible, false);
         }
         for (color, restriction, count) in pooled_units(pool) {
             flow.supply(count.into(), false, |pip| pip.accepts(color, restriction));
@@ -1045,6 +1116,8 @@ pub(super) struct Demand<'a> {
     pips: Pips<'a>,
     total: u32,
     budget: Option<CostBudget>,
+    // CR 119.4. Damage during production can change a later life payment.
+    uses_life: bool,
     life_eligible: u32,
     life_capacity: u32,
 }
@@ -1073,6 +1146,7 @@ impl<'a> Demand<'a> {
         let mut total = 0_u32;
         let mut payable = budget.most_payable();
         let mut budget = Some(budget);
+        let mut uses_life = false;
         let mut life_eligible = 0;
         let mut include = |cost: &'a ManaCost, taps, fee| {
             if cost.monocolored_hybrid.is_some() {
@@ -1121,13 +1195,16 @@ impl<'a> Demand<'a> {
                 } else {
                     Taps::None
                 };
-                push(
-                    ManaTypeSet::of(color),
-                    help,
-                    cost.cost[color as usize],
-                    life_allowed && color != Color::Colorless && life_colors & color.bit() != 0,
-                    false,
-                );
+                let count = cost.cost[color as usize];
+                if count != 0 {
+                    push(
+                        ManaTypeSet::of(color),
+                        help,
+                        count,
+                        life_allowed && color != Color::Colorless && life_colors & color.bit() != 0,
+                        false,
+                    );
+                }
                 if phyrexian && color != Color::Colorless {
                     push(
                         ManaTypeSet::of(color),
@@ -1149,14 +1226,18 @@ impl<'a> Demand<'a> {
                 false,
                 true,
             );
-            push(ManaTypeSet::ANY, Taps::None, cost.any_mana, false, false);
-            push(
-                ManaTypeSet::ANY,
-                Taps::None,
-                cost.phyrexian_any,
-                life_allowed,
-                false,
-            );
+            if cost.any_mana != 0 {
+                push(ManaTypeSet::ANY, Taps::None, cost.any_mana, false, false);
+            }
+            if cost.phyrexian_any != 0 {
+                push(
+                    ManaTypeSet::ANY,
+                    Taps::None,
+                    cost.phyrexian_any,
+                    life_allowed,
+                    false,
+                );
+            }
             for &pair in &cost.hybrid {
                 push(
                     ManaTypeSet::hybrid(pair),
@@ -1192,6 +1273,7 @@ impl<'a> Demand<'a> {
                 )?,
                 Obligation::Exile(count) => budget = budget.and_then(|b| b.exile(*count)),
                 Obligation::PayLife(cost) => {
+                    uses_life |= cost.amount > 0;
                     payable = payable.saturating_sub(cost.amount);
                     budget = budget
                         .filter(|_| cost.permits(life_colors))
@@ -1202,6 +1284,7 @@ impl<'a> Demand<'a> {
                     life_cost,
                     life_delta,
                 } if outputs.is_none() && !choices.is_empty() => {
+                    uses_life |= life_cost.amount > 0;
                     outputs = Some(choices);
                     budget = budget
                         .filter(|_| life_cost.permits(life_colors))
@@ -1221,6 +1304,7 @@ impl<'a> Demand<'a> {
             pips,
             total,
             budget,
+            uses_life: uses_life || life_eligible > 0,
             life_eligible,
             // CR 601.2h: the combined payment must fit the life total
             // even when exile would leave that total unchanged.
