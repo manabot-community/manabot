@@ -1383,3 +1383,31 @@ fn mox_amber_reads_legendary_planeswalkers_and_needs_a_legend() {
         &Mana::parse("U")
     );
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn wizards_lightning_costs_one_red_with_a_wizard() {
+        let mut s = five_color_setup(&["Wizard's Lightning", "Harmonic Prodigy"]);
+        let spell = move_to_hand(&mut s, "Wizard's Lightning");
+        assert!(!castable_with_pool(&mut s, "R", spell));
+        s.force_permanent_on_battlefield(0, "Harmonic Prodigy");
+        assert!(castable_with_pool(&mut s, "R", spell));
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 17);
+    }
+}

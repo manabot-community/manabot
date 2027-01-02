@@ -76,3 +76,36 @@ fn mana_confluence_pays_one_life_for_any_color() {
         s.assert_life(0, if spell == "Wind Drake" { 17 } else { 19 });
     }
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn eidolon_punishes_only_spells_with_mana_value_three_or_less() {
+        let mut s = five_color_setup(&["Eidolon of the Great Revel", "Shock", "Serra Angel"]);
+        cast(&mut s, "Eidolon of the Great Revel");
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 20);
+        cast(&mut s, "Serra Angel");
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 20);
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 18);
+        s.assert_life(1, 18);
+    }
+}

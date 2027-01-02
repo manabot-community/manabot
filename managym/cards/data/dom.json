@@ -707,6 +707,67 @@
     "text_box": "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)"
   },
   {
+    "key": "dom.wizards_lightning",
+    "scryfall_id": "59bf371a-164c-4db8-9207-197c2e7c3c10",
+    "name": "Wizard's Lightning",
+    "mana_cost": "{2}{R}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": [
+            "Battlefield"
+          ],
+          "card_types_any": [
+            "Creature",
+            "Planeswalker",
+            "Battle"
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": [
+                  "Battlefield"
+                ],
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "subtype": "Wizard"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": 2
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if you control a Wizard.\nWizard's Lightning deals 3 damage to any target."
+  },
+  {
     "key": "dom.yargle_glutton_of_urborg",
     "scryfall_id": "645cfc1b-76f2-4823-9fb0-03cb009f8b32",
     "name": "Yargle, Glutton of Urborg",

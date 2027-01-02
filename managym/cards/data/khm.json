@@ -485,6 +485,131 @@
     "text_box": "Other Dwarves you control get +1/+0.\nWhenever a Dwarf you control becomes tapped, create a Treasure token.\nSacrifice five Treasures: Search your library for an artifact or Dragon card, put that card onto the battlefield, then shuffle."
   },
   {
+    "key": "khm.reidane_god_of_the_worthy",
+    "scryfall_id": "3606519e-5677-4c21-a34e-be195b6669fa",
+    "name": "Reidane, God of the Worthy",
+    "mana_cost": "{2}{W}",
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "God"
+    ],
+    "power": 2,
+    "toughness": 3,
+    "keywords": [
+      "flying",
+      "vigilance"
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {
+            "min_mana_value": 4,
+            "none_of": [
+              {
+                "card_type": "Creature"
+              }
+            ]
+          },
+          "origin": "Any"
+        },
+        "who": "Opponent",
+        "change": {
+          "Increase": {
+            "Mana": "{2}"
+          }
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": {
+          "Matching": {
+            "whose": {
+              "controlled_by": "Opponent"
+            },
+            "predicate": {
+              "card_type": "Land",
+              "supertype": "snow"
+            }
+          }
+        }
+      }
+    ],
+    "modal_back": true,
+    "text_box": "Flying, vigilance\nSnow lands your opponents control enter tapped.\nNoncreature spells your opponents cast with mana value 4 or greater cost {2} more to cast.",
+    "back_face": {
+      "name": "Valkmira, Protector's Shield",
+      "mana_cost": "{3}{W}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Artifact"
+      ],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "BecomesTargeted",
+              "subject": {
+                "Matching": {
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "predicate": {},
+                  "another": true
+                }
+              },
+              "players": "You"
+            },
+            "program": [
+              {
+                "effect": "CounterUnlessPays",
+                "what": "Triggering",
+                "cost": {
+                  "Mana": "{1}"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "replacement_effects": [
+        {
+          "replace": "ModifyDamage",
+          "source": {
+            "Matching": {
+              "whose": {
+                "controlled_by": "Opponent"
+              }
+            }
+          },
+          "recipient": {
+            "Matching": {
+              "players": "You",
+              "whose": {
+                "controlled_by": "You"
+              },
+              "permanents": {}
+            }
+          },
+          "transform": {
+            "Prevent": 1
+          }
+        }
+      ],
+      "text_box": "If a source an opponent controls would deal damage to you or a permanent you control, prevent 1 of that damage.\nWhenever you or another permanent you control becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {1}."
+    }
+  },
+  {
     "key": "khm.rune_of_flight",
     "scryfall_id": "d5c1a271-2107-462a-9d4a-9c7fbcfa8d77",
     "name": "Rune of Flight",

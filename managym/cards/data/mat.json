@@ -101,6 +101,53 @@
     "text_box": "Constellation — Whenever Calix or another enchantment you control enters, put a +1/+1 counter on target creature.\nWhenever Calix or an enchanted creature you control deals combat damage to a player, you may create a token that's a copy of a nonlegendary enchantment you control. Do this only once each turn."
   },
   {
+    "key": "mat.coppercoat_vanguard",
+    "scryfall_id": "d786f05d-78a2-41b6-a185-111e8c1b216b",
+    "name": "Coppercoat Vanguard",
+    "mana_cost": "{1}{W}",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Soldier"
+    ],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "subtype": "Human"
+            },
+            "another": true
+          }
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 0
+            }
+          },
+          {
+            "GrantStatic": {
+              "Ward": {
+                "Mana": "{1}"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Each other Human you control gets +1/+0 and has ward {1}. (Whenever it becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)"
+  },
+  {
     "key": "mat.cosmic_rebirth",
     "scryfall_id": "7fcb225c-d18f-4b84-b2fc-91ed84ec30aa",
     "name": "Cosmic Rebirth",

@@ -49,6 +49,44 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nAt the beginning of each player's draw step, that player draws an additional card."
   },
   {
+    "key": "jou.eidolon_of_the_great_revel",
+    "scryfall_id": "a6c10816-e825-452a-90b0-80eb9f20bd6d",
+    "name": "Eidolon of the Great Revel",
+    "mana_cost": "{R}{R}",
+    "types": [
+      "Enchantment",
+      "Creature"
+    ],
+    "subtypes": [
+      "Spirit"
+    ],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "AnyPlayer",
+            "predicate": {
+              "max_mana_value": 3
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "Players": "TriggeringPlayer"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a player casts a spell with mana value 3 or less, this creature deals 2 damage to that player."
+  },
+  {
     "key": "jou.mana_confluence",
     "scryfall_id": "504a69eb-3c2d-4bb1-b117-252b15acf0c2",
     "name": "Mana Confluence",

@@ -774,6 +774,116 @@
     "text_box": "Create two 1/1 white Human creature tokens.\nFlashback {3}{G}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
+    "key": "mid.lunarch_veteran",
+    "scryfall_id": "d2704743-2e23-40b9-a367-c73d2db45afc",
+    "name": "Lunarch Veteran",
+    "mana_cost": "{W}",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Cleric"
+    ],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "card_type": "Creature"
+                },
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {
+          "ThisCard": "Graveyard"
+        },
+        "who": "You",
+        "keyword": "Disturb",
+        "terms": {
+          "face": "TransformedBack",
+          "cost": {
+            "Mana": "{1}{W}"
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever another creature you control enters, you gain 1 life.\nDisturb {1}{W} (You may cast this card from your graveyard transformed for its disturb cost.)",
+    "back_face": {
+      "name": "Luminous Phantom",
+      "color_override": [
+        "White"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Spirit",
+        "Cleric"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "LeavesTheBattlefield",
+              "subject": {
+                "Matching": {
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "predicate": {
+                    "card_type": "Creature"
+                  },
+                  "another": true
+                }
+              }
+            },
+            "program": [
+              {
+                "effect": "GainLife",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "replacement_effects": [
+        {
+          "replace": "GraveyardInstead",
+          "what": "This",
+          "to": "Exile"
+        }
+      ],
+      "text_box": "Flying\nWhenever another creature you control leaves the battlefield, you gain 1 life.\nIf Luminous Phantom would be put into a graveyard from anywhere, exile it instead."
+    }
+  },
+  {
     "key": "mid.malevolent_hermit",
     "scryfall_id": "e79269af-63eb-43d2-afee-c38fa14a0c5b",
     "name": "Malevolent Hermit",

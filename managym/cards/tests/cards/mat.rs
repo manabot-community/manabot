@@ -757,3 +757,36 @@ mod tranquil_frillback {
         assert_eq!(s.life(0), 24);
     }
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn coppercoat_vanguard_pumps_and_wards_only_other_humans() {
+        let mut s = five_color_setup(&["Coppercoat Vanguard", "Shock"]);
+        let first = s.force_permanent_on_battlefield(0, "Coppercoat Vanguard");
+        assert_eq!(s.game().characteristics(first).power, 2);
+        let second = s.force_permanent_on_battlefield(0, "Coppercoat Vanguard");
+        assert_eq!(s.game().characteristics(first).power, 3);
+        assert_eq!(s.game().characteristics(second).power, 3);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "RRR");
+        force_new_card_in_hand(&mut s, 1, "Shock");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, |a| matches!(a, Action::CastSpell { .. }));
+        assert!(s.choose_target(Target::Permanent(first)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot, "ward asks");
+    }
+}

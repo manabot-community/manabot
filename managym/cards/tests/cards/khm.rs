@@ -2383,3 +2383,51 @@ fn showdown_instant_permission_ends_after_your_next_end_step() {
         assert_eq!(can_cast(&s, bolt), allowed);
     }
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn reidane_taxes_only_opposing_large_noncreature_spells() {
+        let mut s = five_color_setup(&["Reidane, God of the Worthy", "Wrath of God", "Serra Angel"]);
+        let wrath = move_to_hand(&mut s, "Wrath of God");
+        assert!(castable_with_pool(&mut s, "WWWW", wrath));
+        s.force_permanent_on_battlefield(1, "Reidane, God of the Worthy");
+        assert!(!castable_with_pool(&mut s, "WWWW", wrath));
+        assert!(castable_with_pool(&mut s, "WWWWWW", wrath));
+        let angel = move_to_hand(&mut s, "Serra Angel");
+        assert!(castable_with_pool(&mut s, "WWWWW", angel));
+    }
+
+    #[test]
+    fn valkmira_prevents_one_and_taxes_targeting() {
+        let mut s = five_color_setup(&["Reidane, God of the Worthy", "Shock"]);
+        let front = move_to_hand(&mut s, "Reidane, God of the Worthy");
+        let back = cast_profiles(&mut s, front).pop().unwrap();
+        cast_profile(&mut s, front, back);
+        pay_rest(&mut s);
+        settle(&mut s);
+        permanent_named(&s, "Valkmira, Protector's Shield");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "RR");
+        force_new_card_in_hand(&mut s, 1, "Shock");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, |a| matches!(a, Action::CastSpell { .. }));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        pay_or_decline(&mut s, true);
+        settle(&mut s);
+        s.assert_life(0, 19);
+    }
+}

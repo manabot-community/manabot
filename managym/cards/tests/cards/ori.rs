@@ -2702,3 +2702,26 @@ mod archangel_of_tithes {
         assert!(block_offers(&s).contains(&Some(ogre)));
     }
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn faerie_miscreant_draws_only_beside_another_miscreant() {
+        let mut s = five_color_setup(&["Faerie Miscreant"]);
+        enter_and_settle(&mut s, "Faerie Miscreant");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+        enter_and_settle(&mut s, "Faerie Miscreant");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+}

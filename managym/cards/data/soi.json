@@ -333,6 +333,78 @@
     "text_box": "Target creature you control deals damage equal to its power to target creature you don't control."
   },
   {
+    "key": "soi.thalias_lieutenant",
+    "scryfall_id": "fe162594-2332-4816-a9e1-57eb19b12651",
+    "name": "Thalia's Lieutenant",
+    "mana_cost": "{1}{W}",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Soldier"
+    ],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "subtype": "Human"
+                },
+                "except": "This"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "subtype": "Human"
+                },
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": "This",
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on each other Human you control.\nWhenever another Human you control enters, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "soi.the_gitrog_monster",
     "scryfall_id": "5790dd89-2be5-4a77-9450-2d3c1422bfc9",
     "name": "The Gitrog Monster",

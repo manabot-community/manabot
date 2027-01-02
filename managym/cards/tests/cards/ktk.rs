@@ -1335,3 +1335,36 @@ fn defiant_strike_with_an_illegal_target_does_not_draw() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library);
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn stubborn_denial_counters_unless_paid_and_ferocious_counters_outright() {
+        for ferocious in [false, true] {
+            let mut s = five_color_setup(&["Stubborn Denial", "Shock", "Serra Angel"]);
+            if ferocious {
+                s.force_permanent_on_battlefield(0, "Serra Angel");
+            }
+            cast(&mut s, "Shock");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            pay_rest(&mut s);
+            cast(&mut s, "Stubborn Denial");
+            pay_rest(&mut s);
+            resolve_top(&mut s);
+            assert_eq!(s.action_space().kind == ActionSpaceKind::PayOrNot, !ferocious);
+            settle(&mut s);
+            s.assert_life(1, 20);
+        }
+    }
+}

@@ -369,3 +369,36 @@ fn temur_battle_rage_checks_ferocious_on_resolution() {
     assert!(keywords(&s, ogre).has(Keyword::Trample));
     assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn temporal_trespass_delves_generic_only_takes_a_turn_and_exiles_itself() {
+        let mut s = five_color_setup(&["Temporal Trespass"]);
+        for _ in 0..9 {
+            plant_in_graveyard(&mut s, 0, "Forest");
+        }
+        let spell = move_to_hand(&mut s, "Temporal Trespass");
+        assert!(!castable_with_pool(&mut s, "UU", spell), "delve never pays {{U}}");
+        assert!(castable_with_pool(&mut s, "UUU", spell));
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+        s.advance_to_step(StepKind::Cleanup);
+        s.advance_to_step(StepKind::Upkeep);
+        assert_eq!(s.active_player(), 0);
+    }
+}

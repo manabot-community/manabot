@@ -619,3 +619,34 @@ fn wild_nacatl_checks_land_subtypes_on_dual_land() {
     s.force_permanent_on_battlefield(0, "Sacred Foundry");
     assert_eq!(s.game().characteristics(cat).pt(), (3, 3));
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn white_orchid_searches_for_a_plains_only_when_behind_on_lands() {
+        for behind in [false, true] {
+            let mut s = five_color_setup(&["Knight of the White Orchid"]);
+            if behind {
+                force_lands(&mut s, 1, "Island", 1);
+            }
+            enter_battlefield(&mut s, "Knight of the White Orchid");
+            s.pass_priority();
+            settle_answering_may(&mut s, true);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Plains").len(),
+                usize::from(behind)
+            );
+        }
+    }
+}

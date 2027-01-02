@@ -1881,3 +1881,34 @@ fn suspicious_stowaway_is_unblockable_and_draws_on_combat_damage() {
     // Draw, then discard: the hand size is unchanged once the loot resolves.
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1 - 1);
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn lunarch_veteran_disturbs_back_as_a_phantom_that_exiles_itself() {
+        let mut s = five_color_setup(&["Lunarch Veteran", "Savannah Lions"]);
+        let veteran = plant_in_graveyard(&mut s, 0, "Lunarch Veteran");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, veteran);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let phantom = card_of(&s, permanent_named(&s, "Luminous Phantom"));
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let lions = card_of(&s, lions);
+        move_and_settle(&mut s, lions, ZoneType::Graveyard);
+        s.assert_life(0, 21);
+        move_and_settle(&mut s, phantom, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, phantom), Some(ZoneType::Exile));
+    }
+}

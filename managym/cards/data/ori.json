@@ -282,6 +282,63 @@
     "text_box": "Whenever a creature you control with power 3 or greater enters, draw a card."
   },
   {
+    "key": "ori.faerie_miscreant",
+    "scryfall_id": "1c487f1a-a51d-449c-827d-c7b9381acb34",
+    "name": "Faerie Miscreant",
+    "mana_cost": "{U}",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Faerie",
+      "Rogue"
+    ],
+    "power": 1,
+    "toughness": 1,
+    "keywords": [
+      "flying"
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "card_type": "Creature",
+                  "named": "Faerie Miscreant"
+                },
+                "except": "This"
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, if you control another creature named Faerie Miscreant, draw a card."
+  },
+  {
     "key": "ori.hangarback_walker",
     "scryfall_id": "791c21fb-fc78-4106-9a42-abc73f41ab8b",
     "name": "Hangarback Walker",

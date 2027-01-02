@@ -2913,3 +2913,55 @@ fn the_restoration_of_eiganjo_transforms_into_architect_of_restoration() {
         .types
         .contains(&CardType::Creature));
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn greasefang_returns_a_vehicle_until_your_next_end_step() {
+        let mut s = five_color_setup(&["Greasefang, Okiba Boss", "Smuggler's Copter"]);
+        s.force_permanent_on_battlefield(0, "Greasefang, Okiba Boss");
+        let copter = plant_in_graveyard(&mut s, 0, "Smuggler's Copter");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(copter)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, copter), Some(ZoneType::Battlefield));
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, copter), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn moon_circuit_hacker_discards_unless_it_entered_this_turn() {
+        for fresh in [false, true] {
+            let mut s = five_color_setup(&["Moon-Circuit Hacker"]);
+            let hacker = if fresh {
+                s.advance_to_active_step(0, StepKind::Main);
+                let card = enter_and_settle(&mut s, "Moon-Circuit Hacker");
+                permanent_of(&s, card).unwrap()
+            } else {
+                s.force_permanent_on_battlefield(0, "Moon-Circuit Hacker")
+            };
+            if !fresh {
+                s.advance_to_active_step(1, StepKind::Main);
+                s.advance_to_active_step(0, StepKind::Main);
+            }
+            clear_summoning_sickness(&mut s, hacker);
+            clear_hand(&mut s, 0);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, hacker);
+            settle_answering_may(&mut s, true);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), usize::from(fresh));
+        }
+    }
+}

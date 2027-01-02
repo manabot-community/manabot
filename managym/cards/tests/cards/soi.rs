@@ -947,3 +947,30 @@ fn magnifying_glass_taps_for_one_colorless_mana() {
     let _ = permanent_named(&s, "Thinking Cap");
     assert!(tapped(&s, glass));
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn thalias_lieutenant_counters_other_humans_then_grows() {
+        let mut s = five_color_setup(&["Thalia's Lieutenant", "Coppercoat Vanguard"]);
+        let vanguard = s.force_permanent_on_battlefield(0, "Coppercoat Vanguard");
+        let lieutenant = enter_and_settle(&mut s, "Thalia's Lieutenant");
+        let lieutenant = permanent_of(&s, lieutenant).unwrap();
+        assert_eq!(counters(&s, vanguard), 1);
+        assert_eq!(counters(&s, lieutenant), 0);
+        let second = enter_and_settle(&mut s, "Coppercoat Vanguard");
+        assert_eq!(counters(&s, lieutenant), 1);
+        assert_eq!(counters(&s, permanent_of(&s, second).unwrap()), 0);
+    }
+}

@@ -1650,3 +1650,48 @@ fn shatterskull_the_hammer_pass_enters_untapped_only_for_three_life() {
         );
     }
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn valakut_awakening_bottoms_any_number_and_draws_one_more() {
+        for bottomed in [0, 2] {
+            let mut s = five_color_setup(&["Valakut Awakening"]);
+            let kept = force_new_card_in_hand(&mut s, 0, "Plains");
+            let chosen = [
+                force_new_card_in_hand(&mut s, 0, "Island"),
+                force_new_card_in_hand(&mut s, 0, "Swamp"),
+            ];
+            cast(&mut s, "Valakut Awakening");
+            pay_rest(&mut s);
+            resolve_top(&mut s);
+            for card in chosen.iter().take(bottomed) {
+                select_card(&mut s, *card);
+            }
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 3 + 1);
+            assert_eq!(zone_of(&s, kept), Some(ZoneType::Hand));
+            for card in chosen.iter().take(bottomed) {
+                assert_eq!(zone_of(&s, *card), Some(ZoneType::Library));
+            }
+        }
+    }
+
+    #[test]
+    fn valakut_stoneforge_is_a_tapped_land() {
+        let mut s = five_color_setup(&["Valakut Awakening"]);
+        let land = play_land(&mut s, "Valakut Awakening");
+        assert!(tapped(&s, land));
+    }
+}

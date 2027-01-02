@@ -469,6 +469,91 @@
     }
   },
   {
+    "key": "neo.greasefang_okiba_boss",
+    "scryfall_id": "56a0d43b-4d38-40a7-be6c-8324ab3bf773",
+    "name": "Greasefang, Okiba Boss",
+    "mana_cost": "{1}{W}{B}",
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Rat",
+      "Pilot"
+    ],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BeginningOf",
+            "step": "Combat",
+            "whose": "You"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": [
+                    "Graveyard"
+                  ],
+                  "whose": {
+                    "owned_by": "You"
+                  },
+                  "subtype": "Vehicle"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Moved",
+                  "modification": {
+                    "AddKeywords": [
+                      "haste"
+                    ]
+                  },
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {
+                    "Whenever": {
+                      "when": "BeginningOf",
+                      "step": "End",
+                      "whose": "You"
+                    }
+                  },
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [
+                    {
+                      "effect": "Move",
+                      "what": "Remembered",
+                      "to": "Hand"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, return target Vehicle card from your graveyard to the battlefield. It gains haste. Return it to its owner's hand at the beginning of your next end step."
+  },
+  {
     "key": "neo.isshin_two_heavens_as_one",
     "scryfall_id": "a062a004-984e-4b62-960c-af7288f7a3e9",
     "name": "Isshin, Two Heavens as One",
@@ -1064,6 +1149,85 @@
     ],
     "statics": [{"Ward": {"Mana": "{3}"}}],
     "text_box": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\nChannel — {2}{U}, Discard this card: Counter target spell or ability unless its controller pays {3}."
+  },
+  {
+    "key": "neo.moon_circuit_hacker",
+    "scryfall_id": "c6e466d1-943d-41e6-a47d-c9d951ca4262",
+    "name": "Moon-Circuit Hacker",
+    "mana_cost": "{1}{U}",
+    "types": [
+      "Enchantment",
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Ninja"
+    ],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "ReturnToHand",
+            "predicate": {
+              "card_type": "Creature"
+            }
+          }
+        ],
+        "zone": "Hand",
+        "ninjutsu": true,
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "tapped": true,
+            "attacking": true
+          }
+        ]
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "DrawCards",
+                  "count": 1
+                },
+                {
+                  "effect": "If",
+                  "condition": {
+                    "Not": {
+                      "if": "SourceMatches",
+                      "entered_this_turn": true
+                    }
+                  },
+                  "then": [
+                    {
+                      "effect": "Discard",
+                      "count": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Ninjutsu {U} ({U}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhenever this creature deals combat damage to a player, you may draw a card. If you do, discard a card unless this creature entered this turn."
   },
   {
     "key": "neo.oni_cult_anvil",

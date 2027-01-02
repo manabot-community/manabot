@@ -174,6 +174,97 @@
     "text_box": "+1: Create a 1/1 white Soldier creature token.\n+1: Target creature gets +3/+3 and gains flying until end of turn.\n−8: You get an emblem with \"Artifacts, creatures, enchantments, and lands you control have indestructible.\""
   },
   {
+    "key": "ala.knight_of_the_white_orchid",
+    "scryfall_id": "642c6354-4dab-45c9-a1a6-57bd16f16e30",
+    "name": "Knight of the White Orchid",
+    "mana_cost": "{W}{W}",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Knight"
+    ],
+    "power": 2,
+    "toughness": 2,
+    "keywords": [
+      "first_strike"
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "Opponent"
+                  },
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Gt",
+            "right": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "card_type": "Land"
+                }
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "Zone": "Library"
+                  },
+                  "predicate": {
+                    "subtype": "Plains"
+                  },
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": "Selected",
+                      "to": "Battlefield"
+                    },
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": [
+                    "ShuffleLibrary"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike\nWhen this creature enters, if an opponent controls more lands than you, you may search your library for a Plains card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "ala.ranger_of_eos",
     "scryfall_id": "1a30ee26-5f78-4ac2-9105-1baa9ece8a21",
     "name": "Ranger of Eos",

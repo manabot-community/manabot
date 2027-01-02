@@ -2891,3 +2891,68 @@ mod corrupted_conviction {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
     }
 }
+
+mod mtgo_pioneer_3 {
+    #[allow(unused_imports)]
+    use crate::support::{game::*, inspect::*, play::*};
+    #[allow(unused_imports)]
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn volcanic_spite_draws_only_if_a_card_was_bottomed() {
+        for bottom in [false, true] {
+            let mut s = five_color_setup(&["Volcanic Spite", "Serra Angel"]);
+            let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+            let angel_card = card_of(&s, angel);
+            let card = force_new_card_in_hand(&mut s, 0, "Island");
+            cast(&mut s, "Volcanic Spite");
+            assert!(s.choose_target(Target::Permanent(angel)));
+            pay_rest(&mut s);
+            resolve_top(&mut s);
+            if bottom {
+                select_card(&mut s, card);
+            }
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+            assert_eq!(zone_of(&s, card) == Some(ZoneType::Library), bottom);
+            assert_eq!(zone_of(&s, angel_card), Some(ZoneType::Graveyard));
+        }
+    }
+
+    #[test]
+    fn knight_errant_counts_the_creatures_that_convoked_it() {
+        let mut s = five_color_setup(&["Knight-Errant of Eos", "Savannah Lions"]);
+        let lions: Vec<_> = (0..2)
+            .map(|_| s.force_permanent_on_battlefield(0, "Savannah Lions"))
+            .collect();
+        let top = pin_library_top(&mut s, 0, &["Savannah Lions", "Savannah Lions", "Plains"]);
+        let knight = move_to_hand(&mut s, "Knight-Errant of Eos");
+        s.set_player_mana_pool(0, "WWW");
+        cast_card(&mut s, knight);
+        for &lion in &lions {
+            assert!(s.choose_waterbend_tap(lion));
+        }
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, top[0]);
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    }
+
+    #[test]
+    fn knight_errant_that_was_not_cast_finds_only_mana_value_zero() {
+        let mut s = five_color_setup(&["Knight-Errant of Eos", "Savannah Lions"]);
+        pin_library_top(&mut s, 0, &["Savannah Lions"]);
+        enter_and_settle(&mut s, "Knight-Errant of Eos");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    }
+}
