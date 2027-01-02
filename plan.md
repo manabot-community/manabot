@@ -1,0 +1,281 @@
+# Task 5cab2c — MTGO Modern 4 (22 cards)
+
+Modern 95% MTGO-winning full-75 batch 4 of 5. Reconciled against `main` (`7abfaf37455f4fe933f12860ba15f53ea74c52c0`): **0 of 22** assigned Oracle IDs are currently in `managym/cards/data/` or `managym/cards/src/printings/`. None appear in `.lf/wave/coverage/review.jsonl`. All 22 are unblocked and require **zero cross-engine refactors**: **20 cards** compose purely over existing primitives (plus 1 new printed token `token.bird_2_2_u_flying`), **1 card** (`Suppression Ray // Orderly Plaza`) needs one local `ObjectSelector::TappedThisWay` primitive, and **1 card** (`Surgical Extraction`) needs a 3-line `PlayerSelector::TargetOwner` fix for off-battlefield card targets.
+
+## Host, Build Lock, and Validation Constraints
+
+Carry these rules on every implementation, review, QA, and handoff pass:
+
+- **Host & cache:** `mini-heart`, `uv run` for all Python, `sccache`, local Scryfall snapshot `"/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"` (quote the path when passing to `scripts/cards/refresh_printings.py` / `scripts/refresh_card_fixture.py`; fetch live only if a required printing or ruling is missing).
+- **Shared native build locks (exact order, never reversed):** prefix every native build, measurement, test, and extension rebuild with:
+  ```bash
+  /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1
+  ```
+  Acquire only those two lock paths in that exact order, and release both locks between commands.
+- **Bounded macOS test execution (< 5 min):** `mini-heart` lacks GNU `timeout`; place `perl -e 'alarm 290; exec @ARGV' --` after the two `lockf` commands and `env CARGO_BUILD_JOBS=1`, immediately before the test command. Pre-build targeted binaries with `cargo test --no-run` under the same locks when compilation may take substantial time. Combine focused filters that share a test binary in one bounded invocation and record matched check counts.
+- **Formatting & cross-crate Clippy:** run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` after the last Rust edit before each push. Because `slice-3` adds an `ObjectSelector` variant used outside `managym-state`, compile all targets via `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` under the locks before pushing.
+- **Extension & censuses:** rebuild this checkout's extension (`uv run python scripts/build_managym_extension.py` under the locks) before running `scripts/cards/refresh_printings.py`, `scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`, `scripts/rulings_census.py`, and `scripts/judge_qa_census.py check`.
+- **Compatibility & scope:** preserve `0.4.x` compatibility, both `card_frames` settings of the single graph `PolicyInput`, exact legal offers and order, viewer privacy/hidden information, sampled worlds, forks, replay, and unaffected digests. No additional Tasks or workspaces.
+
+## Assigned Cards (22)
+
+| # | Slice | Key | Name | Oracle ID | First Printing (`scryfall_id`) | Test Root | Rulings |
+|---:|---|---|---|---|---|---|---:|
+| 1 | `slice-1` | `nph.whipflare` | Whipflare | `a6b599db-8d45-4a11-9765-ae7eb235b4b2` | `nph` #102 (`5a7e6c10-d066-4967-932f-5b6c8d74568b`) | `n_r` | 0 |
+| 2 | `slice-1` | `m10.silence` | Silence | `8aed54cb-d1bb-45ad-adbe-38e55d84ff31` | `m10` #31 (`1559d660-8a9d-422b-95d3-710a046583dd`) | `m` | 3 |
+| 3 | `slice-1` | `gtc.skullcrack` | Skullcrack | `a6fc0b0c-9ba2-47f2-ab92-26fd20d0f86d` | `gtc` #106 (`8068a146-f6fe-46f3-a42e-822fbc3502e6`) | `d_g` | 4 |
+| 4 | `slice-1` | `mom.surge_of_salvation` | Surge of Salvation | `b9a62c6b-5848-44b1-932b-8d5de2560976` | `mom` #41 (`41d25ee5-0348-4206-bb6a-ccb0a599ac87`) | `m` | 1 |
+| 5 | `slice-1` | `ths.swan_song` | Swan Song | `8ddfc283-c9b4-41a5-af88-cf0068e986cc` | `ths` #65 (`efd26041-059b-4a1e-9ce8-c3cfd69a3721`) | `s_z` | 1 |
+| 6 | `slice-1` | `mom.wrenns_resolve` | Wrenn's Resolve | `a7d8c99c-cd44-4bad-82e6-7c7cff9bd89f` | `mom` #173 (`9a47999c-12d5-4e1a-a9c1-40a1757007f1`) | `m` | 2 |
+| 7 | `slice-1` | `arb.violent_outburst` | Violent Outburst | `c0f69063-9079-4e7a-98dc-c29da8171d33` | `arb` #63 (`1b58856a-f88e-4625-8636-62b5c717b956`) | `a_c` | 9 |
+| 8 | `slice-1` | `wwk.searing_blaze` | Searing Blaze | `74b08a70-b0bb-4340-98a0-b1d5b7c9d2cc` | `wwk` #90 (`301f13dd-39b8-4a93-9c05-3dc4fa1f1c75`) | `s_z` | 7 |
+| 9 | `slice-1` | `zen.goblin_guide` | Goblin Guide | `51d9564b-44fc-4de1-9119-09d7b4089378` | `zen` #126 (`b2e2a777-0705-4a37-937d-c6e020ebc0f0`) | `s_z` | 2 |
+| 10 | `slice-1` | `mh2.foundation_breaker` | Foundation Breaker | `8b7a3613-f1bd-4262-9b11-b631167c2c2d` | `mh2` #160 (`4f08381e-34f5-4d08-b737-8c37964719e0`) | `m` | 2 |
+| 11 | `slice-2` | `mh3.razorgrass_ambush` | Razorgrass Ambush // Razorgrass Field | `5da954fa-9001-4557-825c-1462035d21ed` | `mh3` #238 (`57065dca-f90e-4184-bbc4-95d726a4160b`) | `m` | 6 |
+| 12 | `slice-2` | `mh3.boggart_trawler` | Boggart Trawler // Boggart Bog | `727f3201-1cfc-4ab2-9dfe-be4f7251f42f` | `mh3` #243 (`d0d484a6-5610-4f1d-95ec-eda273c255e4`) | `m` | 6 |
+| 13 | `slice-2` | `mh3.disciple_of_freyalise` | Disciple of Freyalise // Garden of Freyalise | `2699005b-a471-429f-a9d8-fbf2077ee2fd` | `mh3` #250 (`a8e9ea5a-5e10-4b77-baef-0352ff035483`) | `m` | 7 |
+| 14 | `slice-2` | `mh3.waterlogged_teachings` | Waterlogged Teachings // Inundated Archive | `e6ad1be9-f13d-4590-b3db-e2d0fff46f03` | `mh3` #261 (`060f9675-4921-4cbb-bae2-54c85c679fd4`) | `m` | 6 |
+| 15 | `slice-2` | `znr.sea_gate_restoration` | Sea Gate Restoration // Sea Gate, Reborn | `4a8d41fe-e04d-484b-a7d1-19be311e6ca7` | `znr` #333 (`a910d400-8053-4c90-82e7-bf3e22e81633`) | `s_z` | 10 |
+| 16 | `slice-2` | `isd.past_in_flames` | Past in Flames | `37a18736-5fe2-4897-809b-013497bdd890` | `isd` #155 (`23af6033-4930-48e4-821d-14cbbe1754b4`) | `h_l` | 12 |
+| 17 | `slice-2` | `afr.wish` | Wish | `2ccbf0ee-c856-4f67-8579-811fe8571a2e` | `afr` #166 (`3ed021d2-e2bc-44b3-8934-4bd02e0a42ec`) | `a_c` | 3 |
+| 18 | `slice-2` | `ltr.boromir_warden_of_the_tower` | Boromir, Warden of the Tower | `d72b57e5-1c6e-4f02-968f-7e2dd24f0d3c` | `ltr` #302 (`e186ef93-f369-4b4d-a683-36f338b6ce3f`) | `h_l` | 9 |
+| 19 | `slice-2` | `mh3.devourer_of_destiny` | Devourer of Destiny | `89215e6d-ebe7-4eb0-9999-11ee2e6eb1d2` | `mh3` #2 (`560debcd-feb4-4534-991e-a7aa1cca2409`) | `m` | 3 |
+| 20 | `slice-2` | `mom.halo_forager` | Halo Forager | `210d1077-6e60-4f06-a8a4-10b842979ac5` | `mom` #227 (`edb5f0cc-c826-4e7b-882c-63f6e51fa932`) | `m` | 4 |
+| 21 | `slice-3` | `mh3.suppression_ray` | Suppression Ray // Orderly Plaza | `b592568b-11b0-4081-90a7-30cfb9c1ba80` | `mh3` #260 (`0cccd328-457a-48ab-97fb-4bc319db2e60`) | `m` | 16 |
+| 22 | `slice-4` | `nph.surgical_extraction` | Surgical Extraction | `3bfa088c-9a47-4123-aee5-4de44e355bef` | `nph` #74 (`dca7e072-edb5-4f7e-bdec-a3a393053c80`) | `n_r` | 6 |
+
+- **New printed token (`slice-1`):** `token.bird_2_2_u_flying` (`tths` #4, `scryfall_id`: `ca72703f-d45b-4c80-98a8-55fad1fcf431`, 2/2 blue Bird creature token with flying, for `ths.swan_song`).
+- **First-printing note for `nph.surgical_extraction`:** Scryfall's earliest release date is Buy-a-Box promo `pnph` #74★ (2011-05-12); use the main expansion printing `nph` #74 (`dca7e072-edb5-4f7e-bdec-a3a393053c80`, 2011-05-13) in `managym/cards/data/nph.json`.
+- **All 14 set files, test files, Cargo test roots, and `oracle_rulings/` shards already exist.** No new Cargo test targets or set registrations are needed.
+
+## Shared mechanisms
+
+### 1. Permanents tapped by a resolving instruction (`ObjectSelector::TappedThisWay`)
+
+- **CR rule & noun:** CR 701.26a ("To tap a permanent, turn it sideways from an upright position. Only untapped permanents can be tapped.") + CR 608.2c ("creatures tapped this way" refers only to permanents whose status actually changed from untapped to tapped during the preceding `Tap` instruction; already-tapped permanents are excluded).
+- **External engine comparison:**
+  - **Phase:** `crates/engine/src/game/effects/tap_untap.rs` (`resolve_all`, `process_one_tap`) checks `object_cant_tap` and routes through `replacement::replace_event` + `resolve_and_apply_object_edit(..., ResolvedObjectStatus::Tapped, true)`, which returns whether the tap actually happened, and uses `tracked_object_sets` (`crates/engine/src/game/effects/choose_objects_into_tracked_set.rs`) for chained object sets; no dedicated "tapped this way" selector yet (no `Suppression Ray` test precedent).
+  - **Forge:** `forge-gui/res/cardsfolder/s/suppression_ray_orderly_plaza.txt` sets `RememberTapped$ True` on `SP$ TapAll` (`forge-game/src/main/java/forge/game/ability/effects/TapAllEffect.java`), then filters `Choices$ Creature.IsRemembered`. **Divergence trap in Forge:** `TapAllEffect.java:49-55` calls `card.addRemembered(c)` *before* `c.tap(sa, tapper)` returns `true`, which erroneously includes already-tapped creatures! Do not copy Forge's ordering.
+  - **XMage:** `Mage.Sets/src/mage/cards/s/SuppressionRay.java` (`SuppressionRayTargetEffect`) explicitly checks `if (!creature.isTapped()) { creature.tap(source, game); if (creature.isTapped()) { tappedThisWay.add(new MageObjectReference(creature, game)); } }`, then prompts `controller.getAmount(0, maxEnergy, ...)`, pays `{E}`, and selects `0..=numberToPay` from `tappedThisWay`. Tested in `Mage.Tests/src/test/java/org/mage/test/cards/single/mh3/SuppressionRayTest.java` (`test_Simple`: pays 3 `{E}` out of 6, taps 4 opponent creatures, chooses 2 of 4 tapped creatures for stun counters, skips remaining picks, leaves own creature untapped and un-stunned).
+- **Single owner & managym choice:**
+  - `FrameResults.tapped: Vec<ObjectId>` in `managym/src/flow/decision.rs` (cold `Option<Box<FrameResults>>` on `Frame`, matching `damaged: Vec<ObjectId>` for `DamagedThisWay` and `counters_put_on: Vec<ObjectId>` for `CountersPutThisWay`, so zero hot-state size growth when unused and exact fork/clone semantics).
+  - `ObjectSelector::TappedThisWay` appended to `managym/state/src/ability.rs` (preserving existing enum variant discriminants and `0.4.x` catalog/token stability; `Needs::FRAME`, `ContextMask::NONE`).
+  - In `managym/src/flow/resolution.rs` (`Effect::Tap { what }`): collect into `let mut tapped = Vec::new()`, push `self.live_permanent(id).object` only when `self.tap_in_batch(id, false, Some(by))` returns `true` (so already-tapped permanents are never recorded), and assign `frame.results_mut().tapped = tapped;` (clearing stale results on a new `Tap` instruction even if 0 permanents became tapped).
+  - Resolve `ObjectSelector::TappedThisWay` in `managym/src/flow/resolution.rs` alongside `DamagedThisWay` and `CountersPutThisWay` (filtering to live permanents still on battlefield).
+- **Consumer projection:**
+  - `managym/src/agent/ability_description.rs`: describe `ObjectSelector::TappedThisWay` (`"the permanents tapped this way"` / `"creatures tapped this way"` in selection prompts) so LLM `text_observation` and `Observation` continuous/ability descriptions render cleanly.
+  - `managym/cards/tests/cards/observability.rs`: register `ObjectSelector::TappedThisWay` in the exhaustive `every_effect_variant_reaches_the_learning_tokens` witness (both `card_frames` layouts consume the shared definition token table, so no schema/column change is needed).
+  - `Academy`: renders `SelectObjects` over `TappedThisWay` through the existing `LookAndSelect` / `Action::SelectCard` + `Action::Decline` path; `PlayerCountersToPay(Energy)` already projects through `Decision::ChooseEntryValue`.
+- **Rust test scenarios to reproduce:**
+  1. XMage `SuppressionRayTest::test_Simple`: player has 6 `{E}`, opponent controls 4 untapped creatures, caster controls 1 creature; pay 3 `{E}`, choose 2 of the 4 tapped creatures for stun counters (skip 3rd), verify 3 `{E}` remain, 2 creatures have 1 stun counter each, own creature stays untapped.
+  2. CR 701.26a / Suppression Ray 2024-06-07 ruling (reproduces the Forge bug!): opponent controls 2 already-tapped creatures and 1 untapped creature; pay 2 `{E}`; verify ONLY the 1 previously-untapped creature is offered in `SelectCards` (cannot put stun counters on already-tapped creatures), and paying more `{E}` than creatures tapped is still legal.
+  3. Zero `{E}` or choosing to pay 0 `{E}`: taps all target player's creatures, skips stun selection cleanly (no empty/redundant offer).
+  4. Target player has hexproof / illegal target at resolution: spell fizzles, no creatures tapped, cannot pay `{E}` (2024-06-07 ruling).
+  5. Stun counter prevents untap on target player's next untap step and removes 1 stun counter instead (CR 122.1d).
+  6. Back face `Orderly Plaza`: enters tapped, produces `{W}` or `{U}` via single `ChooseOne` mana ability (verified by paying real `{W}` and `{U}` costs).
+
+### 2. Target owner resolution for off-battlefield card targets (`PlayerSelector::TargetOwner`)
+
+- **CR rule & noun:** CR 108.3 ("The owner of a card in the game is the player who started the game with it in their deck.") + CR 608.2b/h (reading the owner of a targeted card in a graveyard or exile).
+- **External engine comparison:**
+  - **Phase:** `crates/engine/src/game/targeting.rs` resolves owner directly from `GameObject::owner` regardless of zone.
+  - **Forge:** `forge-gui/res/cardsfolder/s/surgical_extraction.txt` targets a graveyard card and resolves `TargetedController` (note: Forge uses owner/controller interchange for graveyard cards; `SurgicalExtraction` splits into three chained `ChangeZoneAll` subabilities for graveyard/hand/library).
+  - **XMage:** `Mage.Sets/src/mage/cards/s/SurgicalExtraction.java` reads `card.getOwnerId()` directly from the targeted graveyard `Card` and delegates to `SearchTargetGraveyardHandLibraryForCardNameAndExileEffect(true, ...)` (`anyNumber = true`).
+- **Single owner & managym choice:**
+  - `PlayerSelector::TargetOwner` in `managym/src/flow/resolution.rs:3538-3551` currently matches only `Target::Permanent(id)` and `Target::StackSpell(object)`, silently returning `None` for `Target::GraveyardCard(object)` and `Target::ExiledCard(object)`.
+  - Extend `PlayerSelector::TargetOwner` to delegate `Target::GraveyardCard(object) | Target::ExiledCard(object)` to the existing single authority `self.object_owner(object)` (line 3604, which already handles live objects, LKI, and provenance). No new enum variants, no serialization or digest changes.
+  - Composes directly with existing `Effect::SearchAndExileNamed { player: TargetOwner, named: Target, any_number: true, draw_for_hand_exiled: false }` (already used by `woe.the_end`).
+- **Consumer projection:** Unchanged — `PlayerSelector::TargetOwner` and `Effect::SearchAndExileNamed` already project across `Observation`, `PolicyInput` (both `card_frames`), `text_observation`, and `Academy` (including private hand reveal to searcher and library shuffle).
+- **Rust test scenarios to reproduce:**
+  1. Target nonbasic card in opponent's graveyard; pay 2 life for `{B/P}` (or `{B}`); exile matching copies across graveyard, hand, and library; verify opponent's hand is revealed to caster (and NOT leaked to other viewers), library is shuffled, opponent does NOT draw cards (`draw_for_hand_exiled: false`), and basic lands in graveyard are untargetable (while nonbasic lands like `Orderly Plaza` ARE legal targets).
+  2. "Any number of cards" (2011-06-01 ruling): choose to exile 0 cards (leaving even the targeted card in graveyard), or exile only hand/library copies while leaving graveyard copy.
+  3. Phyrexian mana `{B/P}` rulings: spell is black even when paid with 2 life, mana value is 1, cannot pay 2 life at 1 life or less (can still pay `{B}`), life-vs-mana payment choice occurs at announcement.
+  4. Target card in your own graveyard: searches your own graveyard/hand/library and emits `LibrarySearched` for you (while searching opponent's library does not mark opponent as searching).
+  5. Target leaves graveyard in response (e.g. `Boggart Trawler` exiles graveyard): Surgical Extraction fizzles — no hand reveal, no search, no shuffle.
+  6. Split card / MDFC targeted in graveyard (`Wear // Tear`, `Razorgrass Ambush`): matches other copies by name cleanly.
+
+### 3. Outside-the-game temporary play permission (`Wish` — existing shared mechanism verified)
+
+- **CR rule & noun:** CR 400.11 / 400.11a (outside the game = sideboard in constructed) + CR 601.3 / 305.1 (permission to play a card this turn, following normal timing and costs) + CR 724.4 (a player controlled by another player cannot choose cards outside the game).
+- **External engine comparison:**
+  - **Phase:** `crates/engine/src/game/wish_scope.rs` isolates modern CR 400.11a sideboard-only reach from pre-M10 custom formats.
+  - **Forge:** `forge-gui/res/cardsfolder/w/wish.txt` creates a turn-duration continuous `Effect` granting `MayPlay$ True | MayPlayLimit$ 1 | AffectedZone$ Sideboard`.
+  - **XMage:** `Mage.Sets/src/mage/cards/w/Wish.java` adds `WishPlayFromSideboardEffect` (`Duration.EndOfTurn`) gated per resolving spell via `WishWatcher` keyed on `MageObjectReference(sourceObject)` so two Wishes grant two independent plays.
+- **Single owner & managym choice:** Already owned cleanly by `ApplyContinuous { affected: Players(You), modification: GrantStatic(StaticAbility::PlayPermission { from: OutsideGame, who: You, limit: OnceEachTurn, terms: { play_lands: true } }), duration: EndOfTurn }`, combining `usg.yawgmoths_will`'s `granted_play_statics` (`managym/src/flow/statics.rs:1096-1103, 1268-1277`) with `trk.the_holodeck`'s `PlayScope::OutsideGame` + `PlayLimit::OnceEachTurn` (`managym/src/flow/play.rs:906-910, 1018, 1450-1457, 1918`, `action.rs:2070-2086`). Zero engine changes required.
+- **Consumer projection & privacy:** `Observation` and `PolicyInput` (both `card_frames`) project the continuous effect on `Affected::Player(You)` publicly without revealing any sideboard card identities (`obs.agent_sideboard` and `PolicyInput::sideboard` remain strictly owner-only until a card enters the game). Note: `OnceEachTurn` spent-state projection (`spent_types` with `kind: None`) is shared with `trk.the_holodeck` and remains unchanged for `0.4.x` compatibility; verify in `afr.rs` that Wish's offers disappear once spent, two Wishes give two independent plays, lands consume the normal land play, opponent view leaks zero sideboard cards before play, and cold restore/fork keep unplayed sideboard cards outside the game.
+
+---
+
+## Slices
+
+### `slice-1` — Composing Instants, Sorceries, Creatures, and Bird Token (10 cards + 1 token)
+
+**Cards & files:**
+- `managym/cards/data/tokens.json`: add `token.bird_2_2_u_flying` (`tths` #4, `ca72703f-d45b-4c80-98a8-55fad1fcf431`, 2/2 blue Bird with flying).
+- `managym/cards/data/nph.json`: `nph.whipflare` — `DealDamage(2, Each { zones: [Battlefield], card_type: Creature, none_of: [{ card_type: Artifact }] })`.
+- `managym/cards/data/m10.json`: `m10.silence` — `ApplyContinuous { affected: Players(EachOpponent), modification: CantCast({}), duration: EndOfTurn }`.
+- `managym/cards/data/gtc.json`: `gtc.skullcrack` — wrap in `TargetClause { spec: { players: AnyPlayer, zones: [Battlefield], card_type: Planeswalker }, min: 1, max: 1 }` so all three effects fizzle if the single target becomes illegal (2024-01-12 ruling): `ApplyContinuous(Players(EachPlayer), CantGainLife, EndOfTurn)`, `ApplyContinuous(Players(You), DamageCantBePrevented(Any), EndOfTurn)`, `DealDamage(3, Target)`.
+- `managym/cards/data/mom.json`:
+  - `mom.surge_of_salvation` — `ApplyContinuous(Players(You), Hexproof, EndOfTurn)`, `ApplyContinuous(Each { zones: [Battlefield], whose: { controlled_by: You } }, AddKeywords([hexproof]), EndOfTurn)`, `ApplyContinuous(Players(You), Replacement(ModifyDamage { source: Matching { whose: Any, predicate: any_of([color: Black, color: Red]) }, recipient: Matching { whose: { controlled_by: You }, permanents: Creature }, transform: PreventAll }), EndOfTurn)`.
+  - `mom.wrenns_resolve` — exact pattern of `vow.reckless_impulse`: `Move(LibraryTop(2), Exile)` + `GrantPlay(Moved, ThroughYourNextTurn, { play_lands: true })`.
+- `managym/cards/data/ths.json`: `ths.swan_song` — `TargetClause { spec: { zones: [Stack], card_types_any: [Enchantment, Instant, Sorcery] }, min: 1, max: 1 }` -> `Counter(Target)` + `CreateToken { token: "token.bird_2_2_u_flying", count: 1, controller: TargetController }`.
+- `managym/cards/data/arb.json`: `arb.violent_outburst` — `Triggered(YouCastThis -> MayCast(Cascade, WithoutPayingManaCost))` + `spell_effects: [ApplyContinuous(Each { zones: [Battlefield], whose: { controlled_by: You }, card_type: Creature }, ModifyPt(+1/+0), EndOfTurn)]`.
+- `managym/cards/data/wwk.json`: `wwk.searing_blaze` — two top-level `TargetClause`s (like `dka.huntmaster_of_the_fells` back face): clause 0 = `Target(players: AnyPlayer, zones: [Battlefield], card_type: Planeswalker)` (`min: 1, max: 1`), clause 1 = `Target(zones: [Battlefield], card_type: Creature, relation: SameControllerAs(0))` (`min: 1, max: 1`), followed by `If { condition: Compare(PermanentsEnteredThisTurn { predicate: Land }, Ge, 1), then: [DealDamage(3, AllTargets)], otherwise: [DealDamage(1, AllTargets)] }`.
+- `managym/cards/data/zen.json`: `zen.goblin_guide` — 2/2 Haste; `Attacks(This)` -> `ForPlayer(EachOpponent, [RevealLibraryTop, If(CardsThisWayMatch(Land), [Move(CardsThisWay, Hand)])])` (with 2-player CR 506.2 note matching `vow.distracting_geist`).
+- `managym/cards/data/mh2.json`: `mh2.foundation_breaker` — 2/2; `alternative_costs: [Evoke("{1}{G}")]`, `TriggeredAbility::evoke()`, ETB `TargetClause { spec: { zones: [Battlefield], card_types_any: [Artifact, Enchantment] }, min: 1, max: 1, effects: [May([Destroy(Target)])] }`.
+
+**Non-trivial XMage/Forge/CR scenarios & ruling witnesses (`slice-1`):**
+- `nph.rs` (`Whipflare`): XMage `WhipflareTest::testDealDamage` — damages both players' nonartifact creatures for 2, leaves artifact creatures undamaged (including animated artifact creatures).
+- `m10.rs` (`Silence`): XMage `SilenceTest::testSilence` — blocks opponent's spells after resolution; does NOT stop spells already on stack or cast in response before resolution; opponent can still play lands, activate abilities (incl. cycling), and resolve triggers; opponent CANNOT suspend a card while silenced (CR 702.62a, 2021-03-19 ruling); caster can still cast spells.
+- `gtc.rs` (`Skullcrack`): prevents life gain (including replacement effects on life gain and setting life total higher, 2024-01-12 rulings) and overrides damage prevention (e.g. `Surge of Salvation` / protection); if target player/planeswalker becomes illegal (hexproof/leaves battlefield), whole spell fizzles and life gain/prevention still work.
+- `mom.rs` (`Surge of Salvation`): 2023-04-14 ruling — hexproof locks to permanents controlled at resolution (later-entering creature lacks hexproof), whereas black/red damage prevention shield dynamically protects creatures entering later this turn (and does not prevent white/blue/green/colorless damage, nor damage to the player); player hexproof blocks opponent targeting player.
+- `mom.rs` (`Wrenn's Resolve`): exiles top 2 cards face-up, playable until end of your next turn (lands & spells follow normal timing and costs), unplayed cards remain exiled afterward.
+- `ths.rs` (`Swan Song`): counters instant/sorcery/enchantment and creates 2/2 flying Bird for spell's controller; cannot target creature/artifact spells; 2013-09-15 ruling — targeting an uncounterable spell still resolves and gives its controller the 2/2 Bird token.
+- `arb.rs` (`Violent Outburst`): 9 WotC rulings — cascade triggers on cast and resolves before Violent Outburst (even if Outburst is countered); exiles face-up until cheaper nonland card, cast is optional (still must exile); 2021 MDFC/Adventure/split-card MV rule (can't cast a face with MV >= 3; split card MV is combined, can cast either half with MV < 3, not fused); X spell cast via cascade must choose X=0; can't pay alternative costs, must pay mandatory additional costs; resolves +1/+0 to creatures you control at resolution.
+- `wwk.rs` (`Searing Blaze`): 7 WotC rulings — requires BOTH targets (can't cast if no player/planeswalker controls a creature); landfall checked at resolution (not cast), multiple lands don't stack, land leaving battlefield earlier in turn still counts, land entering after resolution doesn't retroactively boost; if one target becomes illegal at resolution, still deals damage to the other target; works targeting a planeswalker and a creature its controller controls.
+- `zen.rs` (`Goblin Guide`): haste; attacking player OR planeswalker makes defending player reveal top card; land goes to defending player's hand, nonland stays on top revealed to both players (verify `Observation` / `PolicyInput` visibility!); empty library handles cleanly.
+- `mh2.rs` (`Foundation Breaker`): cast normally (stays on battlefield) vs evoke `{1}{G}` (both ETB and evoke sacrifice trigger go on stack; controller orders them and can respond between them; MV remains 4 regardless of evoke cost); ETB "may" lets controller decline destruction even with a legal target.
+
+**Deleted symbols:** None.
+
+**Test roots & focused commands (`slice-1`):**
+- Roots: `a_c` (`arb`), `d_g` (`gtc`), `m` (`m10`, `mh2`, `mom`), `n_r` (`nph`), `s_z` (`ths`, `wwk`, `zen`), plus `catalog`.
+- Under the two locks + `CARGO_BUILD_JOBS=1`:
+  - `MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog`
+  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test a_c --test d_g --test m --test n_r --test s_z --no-run`
+  - Bounded `perl -e 'alarm 290; exec @ARGV' -- cargo test --manifest-path managym/Cargo.toml -p managym-cards --test a_c arb::violent_outburst` (and similarly combined per binary: `d_g` `gtc::skullcrack`, `n_r` `nph::whipflare`, `m` `m10::silence` / `mh2::foundation_breaker` / `mom::surge_of_salvation` / `mom::wrenns_resolve`, `s_z` `ths::swan_song` / `wwk::searing_blaze` / `zen::goblin_guide`).
+
+---
+
+### `slice-2` — High-Interaction Composing MDFCs, Permissions, and Triggers (10 cards)
+
+**Cards & files:**
+- `managym/cards/data/mh3.json`:
+  - `mh3.razorgrass_ambush` — Front: `{1}{W}` Instant, `DealDamage(3, Target(Battlefield, Creature, attacking_or_blocking))`. Back (`Razorgrass Field`): bolt land `{W}` (`EntersTappedUnless(Pay(Life(3)))`, `{T}: Add {W}`).
+  - `mh3.boggart_trawler` — Front: `{2}{B}` 3/1 Goblin, ETB `Move(ZoneOf { player: Target(AnyPlayer), zone: Graveyard }, Exile)`. Back (`Boggart Bog`): bolt land `{B}`.
+  - `mh3.disciple_of_freyalise` — Front: `{3}{G}{G}{G}` 3/3 Elf Druid, ETB `May([Sacrifice(Chosen(Battlefield, You, Creature, except: This))])` + `If(Moved, [GainLife(Property(Departed, Power)), DrawCards(Property(Departed, Power))])`. Back (`Garden of Freyalise`): bolt land `{G}`.
+  - `mh3.waterlogged_teachings` — Front: `{3}{U/B}` Instant, `SelectCards(Zone(Library), any_of([card_type: Instant, keyword: flash]), min: 1, max: 1, may: true, effects: [Reveal(Selected), Move(Selected, Hand)])` + `ShuffleLibrary` (pattern of `tsp.mystical_teachings`). Back (`Inundated Archive`): `EntersTapped(This)`, single `ChooseOne` mana ability `{U}` or `{B}`.
+  - `mh3.devourer_of_destiny` — `{5}{C}{C}` 6/6 Eldrazi. Static: `OpeningHandReveal { when: BeginningOf { step: Upkeep, whose: You }, program: [SelectCards { from: LibraryTop(4), min: 0, max: 1, effects: [Move(Selected, Library, library_end: Top), Move(Unselected, Exile)], if_declined: [Move(Unselected, Exile)] }] }`. Cast trigger: `YouCastThis` -> `Move(Target(Battlefield, colored), Exile)` (where `colored` is `any_of` the 5 colors / `none_of: [{ colorless: true }]` — match `CardPredicate` convention).
+- `managym/cards/data/znr.json`:
+  - `znr.sea_gate_restoration` — Front: `{4}{U}{U}{U}` Sorcery, `DrawCards(Arithmetic(Add, Player(You, HandSize), 1))`, `ApplyContinuous(Players(You), MaxHandSize(Unlimited), Indefinite)`. Back (`Sea Gate, Reborn`): bolt land `{U}`.
+- `managym/cards/data/isd.json`:
+  - `isd.past_in_flames` — `{3}{R}` Sorcery, static `PlayPermission` Flashback `{4}{R}` (`StaticAbility::flashback`), spell effect `GrantPlay { what: Each { zones: [Graveyard], whose: { owned_by: You }, card_types_any: [Instant, Sorcery] }, until: ThisTurn, terms: { face: FrontOnly, cost: OwnManaCost, leave_stack: Exile }, keyword: Flashback }`.
+- `managym/cards/data/afr.json`:
+  - `afr.wish` — `{2}{R}` Sorcery, `ApplyContinuous { affected: Players(You), modification: GrantStatic(PlayPermission { from: OutsideGame, who: You, limit: OnceEachTurn, terms: { play_lands: true } }), duration: EndOfTurn }`.
+- `managym/cards/data/ltr.json`:
+  - `ltr.boromir_warden_of_the_tower` — `{2}{W}` 3/3 Legendary Human Soldier, Vigilance. Trigger: `Casts { who: Opponent }` + `intervening_if: Compare(Property(Triggering, ManaSpent), Eq, 0)` -> `Counter(Triggering)`. Activated: `Sacrifice(This)` -> `ApplyContinuous(Each(Battlefield, You, Creature), AddKeywords([indestructible]), EndOfTurn)` + `RingTemptsYou`.
+- `managym/cards/data/mom.json`:
+  - `mom.halo_forager` — `{1}{U}{B}` 3/1 Faerie Rogue, Flying. ETB: `OptionalManaPaymentX { min: 0, if_paid: [WhenYouDo { program: [TargetClause { spec: { zones: [Graveyard], card_types_any: [Instant, Sorcery] }, exact_mana_value: X, min: 1, max: 1, effects: [MayCast { from: Objects(Target), cost: WithoutPayingManaCost, leave_stack: ExileInsteadOfGraveyard }] }] }] }`.
+
+**Non-trivial XMage/Forge/CR scenarios & ruling witnesses (`slice-2`):**
+- `mh3.rs` (4 MDFCs + `Devourer of Destiny`):
+  - Shared MDFC rules across `Razorgrass Ambush`, `Boggart Trawler`, `Disciple of Freyalise`, `Waterlogged Teachings`: face-specific legality (e.g. Silence blocks front face, still allows playing back land), `play` vs `cast` permissions (`Wrenn's Resolve` allows land back face; `cast`-only denies it), put-onto-battlefield checks front face only, MV per zone, cannot transform, bolt land pay-3-life vs enters tapped, `Inundated Archive` real `{U}`/`{B}` payment.
+  - `Disciple of Freyalise`: LKI power of sacrificed creature (incl. pumped creature, 0/negative power -> 0 life/cards, CR 107.1b); cannot sacrifice itself; optional decline does nothing.
+  - `Waterlogged Teachings`: finds instant OR flash creature (e.g., `Snapcaster Mage`), reveals, puts in hand, shuffles; may fail to find.
+  - `Devourer of Destiny`: opening-hand reveal creates delayed trigger firing on **your first upkeep** (NOT opponent's turn-1 upkeep when on the draw!), look at top 4 (private — put-back card stays hidden from opponent while exiled 3 become public!), optional put 0 back (exiles all 4), revealing 2 copies creates 2 triggers; cast trigger resolves before Devourer (even if Devourer is countered) and targets only colored permanents (cannot target colorless artifacts/lands/Eldrazi).
+- `znr.rs` (`Sea Gate Restoration`): empty hand draws 1; N cards draws N+1; unlimited max hand size persists across turns (Indefinite, survives cleanup with >7 cards); bolt land back face; MDFC rulings (Commander color-identity and triangle-icon rulings marked `out-of-scope` with clear reasons).
+- `isd.rs` (`Past in Flames`): XMage `PastInFlamesTest::testSpellsGainFlashback` + all 12 WotC rulings — CR 611.2c snapshot (cards put in graveyard *after* resolution do NOT gain flashback, including Past in Flames itself which keeps only its printed `{4}{R}` flashback); multiple flashback instances choose either cost; split card pays only chosen half; no-mana-cost card (e.g. Ancestral Vision / suspend-only) cannot be cast via granted flashback; X spell chooses X and pays; timing restrictions respected; leaves stack -> exile even when countered; respects cost increases/additional costs and blocks alternative costs.
+- `afr.rs` (`Wish`): plays spell OR land from sideboard (uses normal land drop & normal timing/costs); card chosen at play time, not resolution; once-per-Wish limit (casting 2 Wishes allows playing 2 sideboard cards); expires at cleanup; closed-decklist / opponent `Observation` + `PolicyInput` (both `card_frames`) never leak unplayed sideboard cards; fork & cold restore keep unplayed sideboard cards outside the game.
+- `ltr.rs` (`Boromir, Warden of the Tower`): counters opponent's 0-mana-spent spell (e.g. Cascade / Free cast / `Surgical Extraction` paid with 2 life!), does NOT trigger if opponent paid mana via flashback, kicker, or tax (2023-06-16 ruling), does NOT trigger on controller's own free spells; opponent may still cast spells knowing Boromir will counter them (cast triggers & storm count still increment); sacrifice grants indestructible until end of turn and tempts you with The Ring (emblem creation, level progression, mandatory bearer choice if you control a creature, still tempts with 0 creatures, re-choosing existing bearer still fires `RingTempted`).
+- `mom.rs` (`Halo Forager`): ETB triggers without target; paying `{X}` (including `X = 0`!) creates reflexive `WhenYouDo` trigger targeting instant/sorcery with exact MV `X` from **either** graveyard; declining `{X}` skips reflexive trigger; optional cast during reflexive trigger resolution ignores timing restrictions, forces `X = 0` on `{X}` spells, blocks alternative costs while allowing/requiring additional costs, and exiles the spell if it would go to a graveyard (resolving or countered).
+
+**Deleted symbols:** None.
+
+**Test roots & focused commands (`slice-2`):**
+- Roots: `a_c` (`afr`), `h_l` (`isd`, `ltr`), `m` (`mh3`, `mom`), `s_z` (`znr`), plus `catalog`.
+- Build with `--no-run` under locks, then run bounded per-root filtered `cargo test` commands matching the new card tests.
+
+---
+
+### `slice-3` — Local Primitive `ObjectSelector::TappedThisWay` + `Suppression Ray // Orderly Plaza` (1 card)
+
+**Engine & card changes:**
+- `managym/state/src/ability.rs`: append `ObjectSelector::TappedThisWay` (`Needs::FRAME`, `ContextMask::NONE`, `Walk`, `Authoring`, `CatalogBin`, `Serialize`).
+- `managym/src/flow/decision.rs`: add `pub tapped: Vec<ObjectId>` on `FrameResults`.
+- `managym/src/flow/resolution.rs`: record actually-tapped permanents (`self.tap_in_batch(...) == true`) into `frame.results_mut().tapped` in `Effect::Tap`; resolve `ObjectSelector::TappedThisWay` alongside `DamagedThisWay` / `CountersPutThisWay` (filtering to live permanents).
+- `managym/src/agent/ability_description.rs`: add `ObjectSelector::TappedThisWay` text rendering.
+- `managym/cards/tests/cards/observability.rs`: add `ObjectSelector::TappedThisWay` to the exhaustive witness.
+- `managym/cards/data/mh3.json`: `mh3.suppression_ray` — Front: `{3}{W/U}{W/U}` Sorcery, `TargetClause(AnyPlayer)` -> `Tap(Each { zones: [Battlefield], controller: Target, card_type: Creature })`, `ChooseValue { kind: PlayerCountersToPay("energy"), effects: [If { condition: Compare(ChosenNumber, Gt, 0), then: [SelectCards { from: TappedThisWay, min: 0, max: ChosenNumber, effects: [PutCounters(Selected, Stun, 1)] }] }] }`. Back (`Orderly Plaza`): `EntersTapped(This)`, single `ChooseOne` mana ability `{W}` or `{U}`.
+
+**Tests & verification (`slice-3`):**
+- `managym/cards/tests/cards/mh3.rs`: all 6 scenarios listed under Shared mechanism #1 (XMage `SuppressionRayTest::test_Simple`, already-tapped exclusion, 0 `{E}` / decline, illegal target fizzles before energy payment, stun counter untap replacement, Orderly Plaza mana).
+- Policy input (both `card_frames` settings), fork, and replay checks for `Suppression Ray`.
+- **Deleted symbols:** None.
+- **Test roots & filters:** `m` (`mh3::suppression_ray`), `observability`, `catalog`, `rules_tests` (relevant selection/tap checks), plus `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` under locks.
+
+---
+
+### `slice-4` — Local Fix `PlayerSelector::TargetOwner` + `Surgical Extraction` + Handoff Closure (1 card)
+
+**Engine & card changes:**
+- `managym/src/flow/resolution.rs`: extend `PlayerSelector::TargetOwner` to handle `Target::GraveyardCard(object) | Target::ExiledCard(object)` via `self.object_owner(object)` (CR 108.3).
+- `managym/cards/data/nph.json`: `nph.surgical_extraction` — `{B/P}` Instant, `TargetClause { spec: { zones: [Graveyard], none_of: [{ all_of: [{ supertype: Basic }, { card_type: Land }] }] }, min: 1, max: 1, effects: [SearchAndExileNamed { player: TargetOwner, named: Target, any_number: true, draw_for_hand_exiled: false }] }`.
+
+**Tests (`slice-4`):**
+- `managym/cards/tests/cards/nph.rs`: all 6 scenarios listed under Shared mechanism #2 (basic land untargetable, nonbasic land targetable, `{B/P}` 2-life vs `{B}` & 1-life block & black color & MV 1, any-number incl. 0 / leaving targeted card, hand reveal privacy + library shuffle + no opponent draw, own graveyard search, target departure fizzle, split/MDFC matching).
+- **Deleted symbols:** None.
+
+**Final Card-Batch Handoff Checks (run on `slice-4`, all under locks for native commands):**
+1. Format & cross-crate Clippy:
+   ```bash
+   cargo fmt --manifest-path managym/Cargo.toml --all -- --check
+   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 \
+     cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets
+   ```
+2. Canonicalize catalog JSON & rebuild native extension:
+   ```bash
+   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 \
+     env MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog
+   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 \
+     uv run python scripts/build_managym_extension.py
+   ```
+3. Refresh printings & Scryfall card fixtures using the verified local snapshot:
+   ```bash
+   uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"
+   uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"
+   ```
+4. Populate all 119 Oracle rulings across the 14 `managym/tests/fixtures/oracle_rulings/<set>.jsonl` shards (+ `nph.whipflare` in `nph.none.txt`), reusing shared summaries and linking real Rust witnesses for every in-scope ruling. Check `scripts/judge_qa_census.py check` and link any newly in-scope Cranial Insertion Q&A witnesses.
+5. Rust handoff checks (pre-build `--no-run` if needed, then bounded `perl -e 'alarm 290; exec @ARGV' --` under locks):
+   - `(cd managym && cargo test -p managym --test conformance_tests)`
+   - `(cd managym && cargo test -p managym-cards --lib printings::)`
+   - `(cd managym && cargo test -p managym-cards --test catalog)`
+   - `(cd managym && cargo test -p managym-cards --test observability)`
+   - `(cd managym && cargo test -p managym --test rules_tests oracle_rulings)`
+   - `(cd managym && cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture)`
+   - `(cd managym && cargo test -p managym --test rules_tests cr_citations)`
+   - `(cd managym && cargo test -p managym-engine --lib state_edit)`
+   - Policy input both `card_frames` settings + fork/replay verification on affected cards (`policy_input`).
+6. Python handoff checks (from repo root):
+   ```bash
+   uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
+   uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+   uv run --no-project python scripts/rulings_census.py
+   uv run --no-project python scripts/judge_qa_census.py check
+   uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
+   uv run --extra dev pytest tests/model/test_input_readings.py -q
+   ```
+
+---
+
+## Authoritative Oracle Rulings Plan (119 WotC rulings + 1 zero-ruling card)
+
+Every in-scope ruling gets a real Rust `#[test]` witness (reusing a witness only when it verifies that exact ruling's behavior). Known `out-of-scope` candidates (re-check catalog applicability before marking):
+- `znr.sea_gate_restoration`: 2020-09-25 Commander color-identity ruling (`out-of-scope`: Commander variant) and 2020-09-25 corner triangle-icon printing note (`out-of-scope`: physical print layout).
+- `mh3.suppression_ray`: 2024-06-07 paper/dice tracking procedure note (`out-of-scope`: tabletop tracking procedure).
+- `afr.wish`: 2021-07-23 casual collection / Limited infinite basic-land sideboard portion if split or otherwise test Constructed sideboard + sideboard viewing; verify exact precedent in `oracle_rulings/eld.jsonl` (`eld.fae_of_wishes`) / `oracle_rulings/trk.jsonl` (`trk.the_holodeck`) to match catalog disposition conventions.
+- `nph.whipflare`: 0 WotC rulings -> append `nph.whipflare` to `managym/tests/fixtures/oracle_rulings/nph.none.txt`.
+- All remaining ~115 rulings across the 21 cards (shared MH3/ZNR MDFC rules, Flashback, Cascade, Energy, The Ring, Phyrexian mana, Reflexive X, Landfall, Silence/Suspend, Skullcrack, Surge of Salvation, Swan Song, Goblin Guide, Devourer of Destiny, Foundation Breaker) are **in-scope** and planned with directed Rust witnesses in their slice's set test file.
+
+---
+
+## Stress shapes
+
+Boards from this batch that can grow copies, offers, or resolution choices (for `card-perf`):
+
+1. **Past in Flames graveyard flashback fanout** — `Past in Flames` + N distinct instant/sorcery cards (including split cards and cards with printed flashback) in controller's graveyard; **step:** post-resolution main-phase priority offer enumeration & `PolicyInput` projection; **growth axis:** N graveyard cards (grows `PlayGrant` count and per-card route deduplication in `play.rs` / `policy_input`).
+2. **Wish sideboard priority scan** — 1–2 resolved `Wish` spells + N cards (mix of lands, spells, MDFCs) in sideboard; **step:** main-phase priority offer enumeration & closed-decklist `Observation`/`PolicyInput` projection; **growth axis:** N sideboard cards × K active Wish `OnceEachTurn` routes (`action.rs` `outside_game_candidates` + `play.rs` non-deduplicated limited routes).
+3. **Suppression Ray mass tap + energy + stun selection** — `Suppression Ray` targeting opponent controlling N untapped + M already-tapped creatures while caster holds K `{E}`; **step:** spell resolution (`Effect::Tap` batch -> `ChooseValue(PlayerCountersToPay)` -> `SelectCards` over `TappedThisWay`); **growth axis:** N creatures × K energy (grows `ChooseEntryValue` options and `SelectObjects` multi-pick steps).
+4. **Searing Blaze dependent dual-target enumeration** — `Searing Blaze` in hand with P planeswalkers and C creatures per player on battlefield; **step:** cast announcement target enumeration (`TargetRelation::SameControllerAs(0)`); **growth axis:** (2 + P) primary targets × C creatures (grows legal target-pair space).
+5. **Halo Forager variable-X reflexive graveyard targeting** — `Halo Forager` ETB with M available mana and N instant/sorcery cards across both graveyards spanning MVs 0..M; **step:** `ChoosePaymentX` (0..=M) + reflexive `WhenYouDo` target enumeration (`exact_mana_value: X`); **growth axis:** M mana × N graveyard spells.
+6. **Violent Outburst cascade library scan** — `Violent Outburst` cast with D cards of MV ≥ 3 (plus lands, MDFCs, split cards) on top of library above a cheaper nonland card and C creatures on battlefield; **step:** cascade trigger resolution (repeated exile + legality check + random bottoming) + board-wide `+1/+0`; **growth axis:** D library depth and C controlled creatures.
+7. **Surgical Extraction multi-zone search** — `Surgical Extraction` resolving against opponent with H cards in hand, G in graveyard, L in library, and up to 4 matching copies across zones; **step:** `Decision::SearchNamed` selection & library shuffle + possible-world sampling with newly revealed hand; **growth axis:** H + G + L scanned objects and matching-subset choices.
