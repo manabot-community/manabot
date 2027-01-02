@@ -1,0 +1,15 @@
+set -eu
+p=.lf/scratch/perf
+mkdir -p $p/march
+for opt in '' '--allocations'; do
+ bash $p/locked cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- break-ice commandeer-pitch march-grants --sizes 8,16,32 --layers actions,step:cast,step:choice,step:resolve $opt >$p/march/large$opt.out
+ tail -1 $p/march/large$opt.out
+done
+bash $p/all >$p/march/time.out
+bash $p/all --allocations >$p/march/alloc.out
+(cd $p/march && uv run --no-sync python ../summary.py |grep march-grants)
+bash $p/locked cargo build --manifest-path managym/Cargo.toml --release --example bench_steps --example bench_search
+for b in steps search; do
+ bash $p/locked /usr/bin/time -l managym/target/release/examples/bench_$b >$p/march/head-$b 2>&1
+ grep 'instructions retired' $p/march/head-$b
+done

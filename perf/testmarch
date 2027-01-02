@@ -1,0 +1,5 @@
+set -e
+p=.lf/scratch/perf
+set -- cargo test --manifest-path managym/Cargo.toml -p managym-cards --test n_r
+bash $p/locked "$@" --no-run
+bash $p/locked "$@" -- neo::march_of_ --test-threads 2

@@ -1,0 +1,10 @@
+set -eu
+p=.lf/scratch/perf
+for item in HAND=8 MANA=67 DIRECT=1 DIRECT=0; do
+ case $item in DIRECT*) set -- break-ice --sizes 16,32,64 --layers actions;; *) set -- march-grants --sizes 8,16,32 --layers step:cast;; esac
+ opt=$item
+ if [ "$item" = DIRECT=0 ]; then opt=REPS=31; fi
+ /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env "$opt" "$p/diag" "$@" >"$p/$item.run"
+done
+REPS=1800 bash $p/profile march $p/diag march-grants --sizes 32 --layers step:cast
+REPS=4500 bash $p/profile ice $p/diag break-ice --sizes 64 --layers actions
