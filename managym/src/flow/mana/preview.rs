@@ -461,7 +461,7 @@ impl Game {
             } else {
                 PaymentPreview::message(
                     PaymentPreviewState::Unavailable,
-                    "No automatic route. Use a legal mana activation and choose its output first.",
+                    "No tap-only plan to preview. Payment may use other mana abilities.",
                 )
             };
             preview.cost = Some(cost_description(&cost));
