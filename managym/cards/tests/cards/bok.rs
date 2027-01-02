@@ -381,10 +381,7 @@ mod disrupting_shoal {
         // Shoal's stack value is X + 2: with "can't cast spells with mana
         // value 3 or greater" every pitchable X >= 1 is illegal.
         use managym::state::{
-            ability::Actor,
-            card::StaticAbility,
-            effect::Modification,
-            predicate::CardPredicate,
+            ability::Actor, card::StaticAbility, effect::Modification, predicate::CardPredicate,
         };
         let (mut s, _, shoal, _) = facing("Lightning Bolt", &["Counterspell", "Opt"]);
         let source = s.force_permanent_on_battlefield(0, "Lightning Bolt");
