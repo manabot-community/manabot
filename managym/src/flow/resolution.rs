@@ -3837,20 +3837,8 @@ impl Game {
                     .filter(|object| self.state.permanent_of(*object).is_some());
                 Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))
             }
-            // CR 601.3, 611.2a: the matching spells cast so far plus `count`.
-            (Modification::CantCastMoreThanAdditional { spells, count }, _) => {
-                let asker = frame.source_ref().map_or(Asker::Rules, Asker::Source);
-                let already = self.state.turn.casts.this_turn[frame.actor.0]
-                    .iter()
-                    .filter(|&&cast| self.recorded_cast_matches_predicate(cast, spells, asker))
-                    .count();
-                Modification::CantCastMoreThan {
-                    spells: spells.clone(),
-                    each_turn: u8::try_from(already)
-                        .unwrap_or(u8::MAX)
-                        .saturating_add(*count),
-                }
-            }
+            // Bound per affected player in `Effect::ApplyContinuous`.
+            (Modification::CantCastMoreThanAdditional { .. }, _) => return None,
             (modification, _) => modification.resolve(|value| self.effect_value(value, frame)),
         };
         if let Modification::Replacement(effect) = &mut modification {
@@ -4209,6 +4197,30 @@ impl Game {
                             modification,
                             *duration,
                         );
+                    }
+                    return None;
+                }
+                if let Modification::CantCastMoreThanAdditional { spells, count } = modification {
+                    // CR 601.3, 611.2a: each affected player's matching casts
+                    // so far this turn plus `count`.
+                    let asker = frame.source_ref().map_or(Asker::Rules, Asker::Source);
+                    for recipient in affected {
+                        let Affected::Player(player) = recipient else {
+                            continue;
+                        };
+                        let already = self.state.turn.casts.this_turn[player.0]
+                            .iter()
+                            .filter(|&&cast| {
+                                self.recorded_cast_matches_predicate(cast, spells, asker)
+                            })
+                            .count();
+                        let limit = Modification::CantCastMoreThan {
+                            spells: spells.clone(),
+                            each_turn: u8::try_from(already)
+                                .unwrap_or(u8::MAX)
+                                .saturating_add(*count),
+                        };
+                        self.apply_continuous_in_frame(frame, vec![recipient], limit, *duration);
                     }
                     return None;
                 }
